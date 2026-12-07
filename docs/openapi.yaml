@@ -1,0 +1,694 @@
+openapi: 3.0.3
+info:
+  title: Routecast API
+  version: 0.1.0
+  description: Weather-aware truck route recommendations.
+paths:
+  /api/geocode/:
+    get:
+      operationId: geocode_retrieve
+      summary: Search places (autocomplete)
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          maximum: 10
+          minimum: 1
+          default: 5
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+          minLength: 1
+        required: true
+      tags:
+      - geocode
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeocodeResponse'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Trip not found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No route between the locations
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many requests
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider error
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider temporarily unavailable
+  /api/health/:
+    get:
+      operationId: health_retrieve
+      tags:
+      - health
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+  /api/trips/:
+    post:
+      operationId: trips_create
+      description: Fetches up to 3 truck routes, samples weather at each checkpoint
+        for the truck's ETA there, classifies risk with the load rules and ranks the
+        routes.
+      summary: Plan a trip
+      tags:
+      - trips
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripCreate'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TripCreate'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TripCreate'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Trip not found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No route between the locations
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many requests
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider error
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider temporarily unavailable
+  /api/trips/{trip_id}/:
+    get:
+      operationId: trips_retrieve
+      summary: Get a planned trip
+      parameters:
+      - in: path
+        name: trip_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - trips
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Trip not found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No route between the locations
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many requests
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider error
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider temporarily unavailable
+  /api/trips/{trip_id}/heatmap/:
+    get:
+      operationId: trips_heatmap_retrieve
+      summary: Weather-risk heatmap along the trip corridor (0-48 h from departure)
+      parameters:
+      - in: path
+        name: trip_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - trips
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Heatmap'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Invalid request
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Trip not found
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: No route between the locations
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Too many requests
+        '502':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider error
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+          description: Provider temporarily unavailable
+components:
+  schemas:
+    Checkpoint:
+      type: object
+      properties:
+        index:
+          type: integer
+        mile:
+          type: number
+          format: double
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+        eta:
+          type: string
+          format: date-time
+        covers_from_mi:
+          type: number
+          format: double
+        covers_to_mi:
+          type: number
+          format: double
+        level:
+          $ref: '#/components/schemas/RiskLevelEnum'
+        weather:
+          allOf:
+          - $ref: '#/components/schemas/Weather'
+          nullable: true
+        factors:
+          allOf:
+          - $ref: '#/components/schemas/Factors'
+          nullable: true
+          description: Level per hazard after load rules.
+        drivers:
+          type: array
+          items:
+            $ref: '#/components/schemas/HazardEnum'
+          description: Hazards responsible for the overall level.
+        load_rule:
+          allOf:
+          - $ref: '#/components/schemas/LoadRule'
+          nullable: true
+      required:
+      - covers_from_mi
+      - covers_to_mi
+      - drivers
+      - eta
+      - factors
+      - index
+      - lat
+      - level
+      - lng
+      - load_rule
+      - mile
+      - weather
+    Factors:
+      type: object
+      properties:
+        wind:
+          $ref: '#/components/schemas/HazardLevelEnum'
+        rain:
+          $ref: '#/components/schemas/HazardLevelEnum'
+        snow:
+          $ref: '#/components/schemas/HazardLevelEnum'
+      required:
+      - rain
+      - snow
+      - wind
+    GeocodeResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+      required:
+      - results
+    HazardEnum:
+      enum:
+      - wind
+      - rain
+      - snow
+      type: string
+      description: |-
+        * `wind` - wind
+        * `rain` - rain
+        * `snow` - snow
+    HazardLevelEnum:
+      enum:
+      - LOW
+      - MODERATE
+      - HIGH
+      - SEVERE
+      - NO_TRAVEL
+      type: string
+      description: |-
+        * `LOW` - LOW
+        * `MODERATE` - MODERATE
+        * `HIGH` - HIGH
+        * `SEVERE` - SEVERE
+        * `NO_TRAVEL` - NO_TRAVEL
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+    Heatmap:
+      type: object
+      properties:
+        trip_id:
+          type: string
+          format: uuid
+        start_at:
+          type: string
+          format: date-time
+          description: Hour 0 (departure, floored to the hour).
+        hours:
+          type: integer
+        spacing_deg:
+          type: number
+          format: double
+        points:
+          $ref: '#/components/schemas/HeatmapPoints'
+      required:
+      - hours
+      - points
+      - spacing_deg
+      - start_at
+      - trip_id
+    HeatmapPoints:
+      type: object
+      properties:
+        lat:
+          type: array
+          items:
+            type: number
+            format: double
+        lng:
+          type: array
+          items:
+            type: number
+            format: double
+        levels:
+          type: array
+          items:
+            type: string
+          description: 'Per point, one character per hour: ''0''-''4'' risk score,
+            ''-'' unknown.'
+      required:
+      - lat
+      - levels
+      - lng
+    LoadRule:
+      type: object
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+      required:
+      - description
+      - id
+    Metrics:
+      type: object
+      properties:
+        no_travel_mi:
+          type: number
+          format: double
+        severe_mi:
+          type: number
+          format: double
+          description: Miles at Severe or worse.
+        high_mi:
+          type: number
+          format: double
+        unknown_mi:
+          type: number
+          format: double
+        avg_risk:
+          type: number
+          format: double
+          nullable: true
+          description: Distance-weighted, 0-4.
+        max_level:
+          $ref: '#/components/schemas/RiskLevelEnum'
+      required:
+      - avg_risk
+      - high_mi
+      - max_level
+      - no_travel_mi
+      - severe_mi
+      - unknown_mi
+    NullEnum:
+      enum:
+      - null
+    Place:
+      type: object
+      properties:
+        label:
+          type: string
+          maxLength: 200
+        lat:
+          type: number
+          format: double
+          maximum: 90
+          minimum: -90
+        lng:
+          type: number
+          format: double
+          maximum: 180
+          minimum: -180
+      required:
+      - label
+      - lat
+      - lng
+    Problem:
+      type: object
+      description: RFC 7807 problem details.
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        errors:
+          type: object
+          additionalProperties: {}
+          description: Field -> list of messages.
+      required:
+      - status
+      - title
+      - type
+    RiskLevelEnum:
+      enum:
+      - LOW
+      - MODERATE
+      - HIGH
+      - SEVERE
+      - NO_TRAVEL
+      - UNKNOWN
+      type: string
+      description: |-
+        * `LOW` - LOW
+        * `MODERATE` - MODERATE
+        * `HIGH` - HIGH
+        * `SEVERE` - SEVERE
+        * `NO_TRAVEL` - NO_TRAVEL
+        * `UNKNOWN` - UNKNOWN
+    Route:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        summary:
+          type: string
+        rank:
+          type: integer
+        recommended:
+          type: boolean
+        reason:
+          type: string
+        distance_mi:
+          type: number
+          format: double
+        duration_s:
+          type: integer
+        departure_at:
+          type: string
+          format: date-time
+        arrival_at:
+          type: string
+          format: date-time
+        metrics:
+          $ref: '#/components/schemas/Metrics'
+        geometry:
+          type: string
+          description: Google encoded polyline (precision 5).
+        elapsed_s:
+          type: array
+          items:
+            type: integer
+          description: Seconds from departure at each vertex.
+        checkpoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/Checkpoint'
+      required:
+      - arrival_at
+      - checkpoints
+      - departure_at
+      - distance_mi
+      - duration_s
+      - elapsed_s
+      - geometry
+      - id
+      - label
+      - metrics
+      - rank
+      - reason
+      - recommended
+      - summary
+    SampleIntervalMiEnum:
+      enum:
+      - 10
+      - 25
+      - 50
+      type: integer
+      description: |-
+        * `10` - 10
+        * `25` - 25
+        * `50` - 50
+    Trip:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        request:
+          $ref: '#/components/schemas/TripRequestEcho'
+        interval_mi:
+          type: integer
+        recommended_route_id:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: string
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Route'
+          description: Best first.
+      required:
+      - created_at
+      - id
+      - interval_mi
+      - recommended_route_id
+      - request
+      - routes
+      - warnings
+    TripCreate:
+      type: object
+      properties:
+        origin:
+          $ref: '#/components/schemas/Place'
+        destination:
+          $ref: '#/components/schemas/Place'
+        departure_at:
+          type: string
+          format: date-time
+          description: ISO 8601 with a UTC offset, e.g. 2026-12-08T08:00:00-06:00.
+        load_weight_lb:
+          type: integer
+          maximum: 80000
+          minimum: 1
+        sample_interval_mi:
+          nullable: true
+          description: |-
+            Checkpoint spacing; omit or null to choose from trip length.
+
+            * `10` - 10
+            * `25` - 25
+            * `50` - 50
+          oneOf:
+          - $ref: '#/components/schemas/SampleIntervalMiEnum'
+          - $ref: '#/components/schemas/NullEnum'
+      required:
+      - departure_at
+      - destination
+      - load_weight_lb
+      - origin
+    TripRequestEcho:
+      type: object
+      properties:
+        origin:
+          $ref: '#/components/schemas/Place'
+        destination:
+          $ref: '#/components/schemas/Place'
+        departure_at:
+          type: string
+          format: date-time
+        load_weight_lb:
+          type: integer
+        sample_interval_mi:
+          type: integer
+          nullable: true
+      required:
+      - departure_at
+      - destination
+      - load_weight_lb
+      - origin
+      - sample_interval_mi
+    Weather:
+      type: object
+      properties:
+        wind_mph:
+          type: number
+          format: double
+        gust_mph:
+          type: number
+          format: double
+          nullable: true
+        rain_in_hr:
+          type: number
+          format: double
+        snow_in_hr:
+          type: number
+          format: double
+      required:
+      - gust_mph
+      - rain_in_hr
+      - snow_in_hr
+      - wind_mph

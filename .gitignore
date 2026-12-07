@@ -27,3 +27,6 @@ frontend/coverage/
 
 # Local tooling
 .worktree-port
+
+# Claude Code preview launcher (local only)
+.claude/launch.json

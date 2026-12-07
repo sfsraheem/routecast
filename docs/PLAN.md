@@ -359,7 +359,16 @@ frontend/src/
 - Budgets: interaction at 60 fps while scrubbing, under 3 s to first routes on a cold cache, under 1 s on a warm cache.
   - *Phase 2 measurement:* TomTom alone takes ~5.5 s for a 1,000-mile truck route with 2 alternatives, so the cold-cache target can't be met for long trips. Weather adds 0.7 s cold and 0.01 s cached. Phase 4 will show progress while routing instead of a blank wait.
 
-### 6.4 Accessibility
+### 6.4 As built in Phase 4
+- **Types from the API:** `npm run gen:api` exports `docs/openapi.yaml` from Django and generates `src/api/schema.d.ts` with openapi-typescript, so frontend and backend can't drift apart.
+- **One map instance for the app's lifetime.** It is lazy-loaded in its own chunk: the initial JS dropped from 406 KB to 92 KB gzipped. Five line layers draw the routes: the unselected casing and risk lines, the selected casing and risk lines on top, and an invisible 18 px hit layer for easy clicking. Checkpoints are a circle layer and route letters a symbol layer. Endpoints are the only DOM markers.
+- **Risk-coloured routes:** each checkpoint's covered miles become one line feature with its `level`. Road miles are scaled onto the simplified display geometry. A matching "risk strip" on every route card shows the same profile from origin to destination.
+- **Selection** (Zustand) is tagged with its trip id, so opening another trip falls back to its recommended route without effects or resets. Clicking a table row flies the map to that checkpoint and opens its popup. Clicking a route or checkpoint on the map updates the sidebar.
+- **Shareable state:** the open trip lives in the URL (`?trip=<id>`). Reloading or sharing restores the plan and pre-fills the form.
+- **Autocomplete** follows the WAI-ARIA combobox pattern (arrow keys, Enter, Escape). It searches only settled input (250 ms debounce) and never for a place already chosen.
+- **Ranking explanation, improved after live testing:** a Denver → Salt Lake City plan recommended B ("equal risk to C, 1 h faster"), but the reason never said why the fastest route, A, lost. Whenever the recommendation is not the fastest route, the reason now names the fastest route and its weather drawback. Example: *"Same weather risk as Route C and 1 h 1 min faster; Route A is 36 min faster but has higher average risk (0.28 vs 0.00)."*
+
+### 6.5 Accessibility
 Risk is never shown by color alone: there's always a text label or icon. The slider and route cards work from the keyboard, popups are reachable by focus, and color contrast meets WCAG AA.
 
 ---
