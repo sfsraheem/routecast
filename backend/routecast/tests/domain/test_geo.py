@@ -2,8 +2,11 @@ import pytest
 
 from routecast.domain.geo import (
     cumulative_miles,
+    destination_point,
     haversine_mi,
+    initial_bearing_deg,
     point_along,
+    polyline_overlap,
     snap_to_grid,
     value_along,
 )
@@ -64,3 +67,34 @@ def test_snap_to_grid_rejects_bad_step():
 def test_latlng_validates_range(lat, lng):
     with pytest.raises(ValueError, match="out of range"):
         LatLng(lat, lng)
+
+
+@pytest.mark.parametrize(
+    ("to", "bearing"),
+    [(LatLng(31, -95), 0), (LatLng(30, -94), 90), (LatLng(29, -95), 180), (LatLng(30, -96), 270)],
+)
+def test_initial_bearing(to, bearing):
+    assert initial_bearing_deg(LatLng(30, -95), to) == pytest.approx(bearing, abs=0.5)
+
+
+@pytest.mark.parametrize("bearing", [0, 45, 135, 270])
+def test_destination_point_travels_the_requested_distance(bearing):
+    start = LatLng(39.74, -104.99)
+    end = destination_point(start, bearing, 120)
+    assert haversine_mi(start, end) == pytest.approx(120, rel=1e-6)
+    angle_error = (initial_bearing_deg(start, end) - bearing + 180) % 360 - 180
+    assert angle_error == pytest.approx(0, abs=0.01)  # 359.999 vs 0 counts as equal
+
+
+def test_destination_point_wraps_the_antimeridian():
+    assert destination_point(LatLng(0, 179.9), 90, 50).lng < -179
+
+
+def test_polyline_overlap():
+    line = [LatLng(30 + i * 0.005, -95) for i in range(200)]
+    shifted = [LatLng(p.lat, -94.5) for p in line]
+    half = line[:100]
+    assert polyline_overlap(line, line) == 1.0
+    assert polyline_overlap(line, half) == 1.0  # measured against the shorter line
+    assert polyline_overlap(line, shifted) == 0.0
+    assert polyline_overlap(line, []) == 0.0

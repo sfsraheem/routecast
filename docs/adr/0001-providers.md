@@ -27,7 +27,13 @@ Verified against the live Open-Meteo API (2026-12-07):
 - With `wind_speed_unit=mph&precipitation_unit=inch`, `hourly_units` reports `mp/h` for
   wind and `inch` for `rain`, `showers` **and `snowfall`**. The adapter still reads
   `hourly_units` and converts defensively (cm → in) rather than assuming.
-- `start_hour`/`end_hour` (ISO, GMT) bound the response to the hours we need.
+- `start_hour`/`end_hour` (ISO, GMT) bound the response to the hours we need, including
+  beyond the default 7 days without `forecast_days` (combining them is rejected).
+- Windows ending more than ~15 days out are rejected for the whole request ("end_hour is
+  out of allowed range"). The adapter clamps the window to now + 14 days, and checkpoints
+  beyond that get no forecast and become `UNKNOWN`.
+- A single route-plus-heatmap request for Chicago → Denver needed 71 grid cells (0.1°),
+  fetched in 0.7 s. The same request from the Postgres cache took 0.01 s.
 
 MapLibre 6 + Vite: MapLibre resolves its worker relative to its own module, which
 breaks under Vite pre-bundling. Fixed in `frontend/src/lib/maplibre.ts` by importing the

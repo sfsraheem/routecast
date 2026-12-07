@@ -6,8 +6,11 @@ weather the truck will meet at each checkpoint *when it gets there*, classifies 
 risk (wind, rain, snow, adjusted for load), and recommends the safest route,
 breaking ties by travel time.
 
-> Status: Phase 1 of 7 complete — project foundations and the domain core
-> (risk rules, sampling, scoring, recommendation). See [docs/PLAN.md](docs/PLAN.md).
+> Status: Phase 2 of 7 complete — domain core plus provider adapters (TomTom routing and
+> geocoding, Open-Meteo weather, Postgres caches). See [docs/PLAN.md](docs/PLAN.md).
+
+Live-API smoke tests are excluded by default; run them with `uv run pytest -m live`
+(needs `TOMTOM_API_KEY` and network).
 
 ## Stack
 - **Backend:** Django 5.2 LTS + Django REST Framework, PostgreSQL, Python 3.13 (`uv`)

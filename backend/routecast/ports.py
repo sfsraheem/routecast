@@ -39,8 +39,14 @@ class Router(Protocol):
         depart_at: datetime,
         truck: TruckProfile,
         max_routes: int = 3,
+        via: Sequence[LatLng] = (),
     ) -> list[RoutePath]:
-        """Up to ``max_routes`` distinct routes, the provider's preferred one first."""
+        """Up to ``max_routes`` distinct routes, the provider's preferred one first.
+
+        ``via`` forces the route through intermediate points (used to generate
+        extra alternatives when the provider returns too few).
+        Raises ``NoRouteFoundError`` when origin and destination cannot be connected.
+        """
         ...
 
 

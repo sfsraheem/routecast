@@ -332,6 +332,7 @@ frontend/src/
 - Route geometry is simplified on the server (Douglas–Peucker) for display only; sampling uses the full geometry. The heatmap payload uses one digit per hour (~30 KB gzipped for 600 points).
 - The map bundle is code-split, routes render before the heatmap arrives, and loading skeletons fill the gap.
 - Budgets: interaction at 60 fps while scrubbing, under 3 s to first routes on a cold cache, under 1 s on a warm cache.
+  - *Phase 2 measurement:* TomTom alone takes ~5.5 s for a 1,000-mile truck route with 2 alternatives, so the cold-cache target can't be met for long trips. Weather adds 0.7 s cold and 0.01 s cached. Phase 4 will show progress while routing instead of a blank wait.
 
 ### 6.4 Accessibility
 Risk is never shown by color alone: there's always a text label or icon. The slider and route cards work from the keyboard, popups are reachable by focus, and color contrast meets WCAG AA.
