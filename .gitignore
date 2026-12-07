@@ -34,3 +34,8 @@ frontend/coverage/
 # Playwright
 test-results/
 playwright-report/
+
+# Vercel CLI (env pulls contain secrets)
+.vercel/
+.env.vercel
+.env*.local

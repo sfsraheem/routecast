@@ -31,6 +31,12 @@ dev = [
 [tool.uv]
 package = false
 
+# ---------------------------------------------------------------- Vercel
+# Vercel finds manage.py and serves config.wsgi:application as one function
+# (see docs/DEPLOY.md). Migrations run on every deploy, before traffic switches.
+[tool.vercel.scripts]
+build = "python vercel_build.py"
+
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.test_settings"
@@ -63,7 +69,7 @@ select = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["config", "routecast"]
+files = ["config", "routecast", "vercel_build.py"]
 exclude = ["routecast/migrations/"]
 plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 
