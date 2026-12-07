@@ -126,14 +126,14 @@ TomTom is asked for `maxAlternatives=2` (plus deviation thresholds so the altern
 ```mermaid
 flowchart LR
   subgraph Browser
-    UI[React UI<br/>TripForm · RouteCards · MapView · TimeSlider]
+    UI[React UI<br/>TripForm, RouteCards, MapView, TimeSlider]
   end
   subgraph Django
-    API[DRF API layer<br/>serializers · views · error mapping]
-    APP[Application use cases<br/>PlanTrip · BuildHeatmap]
-    DOM[Domain - pure Python<br/>sampling · risk · scoring · recommendation]
-    PORTS{{Ports - Protocols<br/>Geocoder · Router · WeatherForecaster · ForecastCache}}
-    ADP[Adapters<br/>TomTom · Open-Meteo · CachedForecaster]
+    API[DRF API layer<br/>serializers, views, error mapping]
+    APP[Application use cases<br/>PlanTrip, BuildHeatmap]
+    DOM[Domain - pure Python<br/>sampling, risk, scoring, recommendation]
+    PORTS{{Ports - Protocols<br/>Geocoder, Router, WeatherForecaster, ForecastCache}}
+    ADP[Adapters<br/>TomTom, Open-Meteo, CachedForecaster]
     DB[(PostgreSQL)]
   end
   TT[(TomTom APIs)]

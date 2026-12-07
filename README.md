@@ -86,12 +86,14 @@ The decisions: [ADR 0002](docs/adr/0002-risk-rules.md).
 
 ```mermaid
 flowchart LR
-  UI["React + MapLibre<br/>form · route cards · map · slider"] -- JSON --> API["DRF API<br/>validation · problem+json"]
-  API --> UC["Use cases<br/>PlanTrip · BuildHeatmap"]
-  UC --> D["Domain (pure Python)<br/>sampling · risk · scoring · ranking"]
-  UC --> P{{"Ports (Protocols)"}}
-  A["Adapters<br/>TomTom · Open-Meteo · caches · repository"] -. implement .-> P
-  A --> TT[(TomTom)] & OM[(Open-Meteo)] & PG[(PostgreSQL)]
+  UI["React + MapLibre<br/>form, route cards, map, slider"] -->|JSON| API["DRF API<br/>validation, problem+json"]
+  API --> UC["Use cases<br/>PlanTrip, BuildHeatmap"]
+  UC --> D["Domain, pure Python<br/>sampling, risk, scoring, ranking"]
+  UC --> P{{"Ports: Python Protocols"}}
+  A["Adapters<br/>TomTom, Open-Meteo, caches, repository"] -.->|implement| P
+  A --> TT[(TomTom)]
+  A --> OM[(Open-Meteo)]
+  A --> PG[(PostgreSQL)]
 ```
 
 - **Hexagonal backend.** Every rule from the brief lives in `routecast/domain`, which is pure Python with no Django or HTTP. Use cases depend only on Protocols (`ports.py`). Adapters for TomTom, Open-Meteo and Postgres are wired in one composition root (`container.py`). `import-linter` enforces these boundaries in CI.
