@@ -9,10 +9,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
+from uuid import UUID
 
 from routecast.domain.forecast import HourlyForecast
 from routecast.domain.geo import GridCell
 from routecast.domain.models import LatLng, Place, RoutePath, TruckProfile
+from routecast.domain.trip import Heatmap, TripPlan
 
 
 class ProviderError(Exception):
@@ -60,3 +62,15 @@ class WeatherForecaster(Protocol):
         raising, so one bad location never sinks a whole trip.
         """
         ...
+
+
+class TripRepository(Protocol):
+    """Stores trip plans and their (lazily built) heatmaps."""
+
+    def save(self, plan: TripPlan) -> None: ...
+
+    def get(self, trip_id: UUID) -> TripPlan | None: ...
+
+    def save_heatmap(self, trip_id: UUID, heatmap: Heatmap) -> None: ...
+
+    def get_heatmap(self, trip_id: UUID) -> Heatmap | None: ...

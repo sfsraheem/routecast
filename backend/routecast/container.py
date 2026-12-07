@@ -15,11 +15,14 @@ from django.conf import settings
 
 from routecast.adapters.alternatives import AlternativeFillingRouter
 from routecast.adapters.cache import CachedForecaster, CachedGeocoder
+from routecast.adapters.django_repository import DjangoTripRepository
 from routecast.adapters.django_stores import DjangoForecastStore, DjangoGeocodeStore
 from routecast.adapters.open_meteo.forecaster import OpenMeteoForecaster
 from routecast.adapters.tomtom.geocoder import TomTomGeocoder
 from routecast.adapters.tomtom.router import TomTomRouter
-from routecast.ports import Geocoder, Router, WeatherForecaster
+from routecast.application.build_heatmap import BuildHeatmap
+from routecast.application.plan_trip import PlanTrip
+from routecast.ports import Geocoder, Router, TripRepository, WeatherForecaster
 
 GEOCODE_CACHE_TTL = timedelta(days=30)
 
@@ -56,4 +59,29 @@ def geocoder() -> Geocoder:
         TomTomGeocoder(http_client(), settings.TOMTOM_API_KEY, settings.TOMTOM_BASE_URL),
         DjangoGeocodeStore(),
         ttl=GEOCODE_CACHE_TTL,
+    )
+
+
+@cache
+def trip_repository() -> TripRepository:
+    return DjangoTripRepository()
+
+
+@cache
+def plan_trip() -> PlanTrip:
+    return PlanTrip(
+        router(),
+        forecaster(),
+        trip_repository(),
+        tare_weight_lb=settings.TRUCK_TARE_WEIGHT_LB,
+    )
+
+
+@cache
+def build_heatmap() -> BuildHeatmap:
+    return BuildHeatmap(
+        forecaster(),
+        trip_repository(),
+        buffer_mi=settings.HEATMAP_BUFFER_MI,
+        max_points=settings.HEATMAP_MAX_POINTS,
     )

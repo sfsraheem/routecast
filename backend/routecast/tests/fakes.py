@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from uuid import UUID
 
 from routecast.domain.forecast import HourlyForecast
 from routecast.domain.geo import GridCell
 from routecast.domain.models import LatLng, Place, RoutePath, TruckProfile
+from routecast.domain.trip import Heatmap, TripPlan
 
 
 @dataclass
@@ -112,3 +114,21 @@ class InMemoryGeocodeStore:
 
     def save(self, query_key: str, places: Sequence[Place], fetched_at: datetime) -> None:
         self.rows[query_key] = (fetched_at, list(places))
+
+
+@dataclass
+class InMemoryTripRepository:
+    plans: dict[UUID, TripPlan] = field(default_factory=dict)
+    heatmaps: dict[UUID, Heatmap] = field(default_factory=dict)
+
+    def save(self, plan: TripPlan) -> None:
+        self.plans[plan.id] = plan
+
+    def get(self, trip_id: UUID) -> TripPlan | None:
+        return self.plans.get(trip_id)
+
+    def save_heatmap(self, trip_id: UUID, heatmap: Heatmap) -> None:
+        self.heatmaps[trip_id] = heatmap
+
+    def get_heatmap(self, trip_id: UUID) -> Heatmap | None:
+        return self.heatmaps.get(trip_id)

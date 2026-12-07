@@ -50,3 +50,5 @@ DEFAULT_LOAD_RULES: tuple[LoadRule, ...] = (
         result=RiskLevel.SEVERE,
     ),
 )
+
+LOAD_RULES_BY_ID: dict[str, LoadRule] = {rule.rule_id: rule for rule in DEFAULT_LOAD_RULES}

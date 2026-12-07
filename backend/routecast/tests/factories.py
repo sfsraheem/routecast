@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from routecast.domain.assessment import AssessedCheckpoint
-from routecast.domain.geo import EARTH_RADIUS_MI
+from routecast.domain.geo import EARTH_RADIUS_MI, cumulative_miles
 from routecast.domain.models import Checkpoint, LatLng, RoutePath, WeatherSample
 from routecast.domain.risk import RiskAssessment, RiskLevel
 from routecast.domain.scoring import RouteMetrics
@@ -71,3 +71,26 @@ def metrics(
         avg_risk=avg,
         max_level=None,
     )
+
+
+BULGE_START = LatLng(30.0, -95.0)
+BULGE_END = LatLng(31.0, -95.0)
+
+
+def bulged_route(
+    bulge_lng: float,
+    mph: float = 60.0,
+    start: LatLng = BULGE_START,
+    end: LatLng = BULGE_END,
+    steps: int = 200,
+) -> RoutePath:
+    """Route from ``start`` to ``end`` bowing out to ``bulge_lng`` halfway, at constant speed."""
+    pts = []
+    for i in range(steps + 1):
+        f = i / steps
+        bow = 1 - abs(2 * f - 1)
+        lat = start.lat + (end.lat - start.lat) * f
+        lng = start.lng + (end.lng - start.lng) * f + (bulge_lng - start.lng) * bow
+        pts.append(LatLng(lat, lng))
+    cum = cumulative_miles(pts)
+    return RoutePath(points=tuple(pts), elapsed_s=tuple(d / mph * 3600 for d in cum))

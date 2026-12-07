@@ -5,11 +5,21 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from routecast.domain.models import WeatherSample
 
 _HOUR = timedelta(hours=1)
+
+
+def floor_to_hour(when: datetime) -> datetime:
+    """The UTC hour containing ``when`` (forecasts are indexed by UTC hour)."""
+    return when.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
+
+
+def hours_spanned(start: datetime, end: datetime) -> int:
+    """Hourly values needed from ``start`` so that ``HourlyForecast.at(end)`` is answerable."""
+    return max(0, math.ceil((end - start) / _HOUR)) + 1
 
 
 @dataclass(frozen=True, slots=True)

@@ -172,7 +172,7 @@ Other principles we'll follow: twelve-factor config (env vars, `.env.example`), 
 
 ### 4.4 Request flow — `POST /api/trips`
 1. Validate the input. Departure must be between `now − 1 h` and `now + 7 d`; load must be 1–80,000 lb; origin and destination must differ.
-2. Geocode (cached) if the client sent free text rather than coordinates.
+2. *(As built: the client always sends coordinates picked from autocomplete via `GET /api/geocode/`, so planning never geocodes free text.)*
 3. `Router.routes(origin, dest, depart_at, truck_profile)` → up to 3 `RoutePath`s, with the fallback from §3.9.
 4. Sample checkpoints and ETAs for each route (pure domain code).
 5. Collect the grid cells across all routes, dedupe them, and call `WeatherForecaster.hourly(cells, window)`. This goes through the DB cache with a 60-min TTL, and cache misses are sent to Open-Meteo in parallel batches of 50 locations.
@@ -249,41 +249,66 @@ class WeatherForecaster(Protocol):
 | `forecast_cache` | `cell_key PK`, `fetched_at`, `series jsonb` | TTL check at read time. A periodic management command purges stale rows. |
 | `geocode_cache` | `query_norm PK`, `results jsonb`, `fetched_at` | |
 
-### 5.4 API contract (v1)
-| Method | Path | Purpose |
-|--------|------|---------|
-| `GET` | `/api/geocode?q=` | Autocomplete (proxied, cached) |
-| `POST` | `/api/trips` | Plan a trip → routes, checkpoints, metrics, recommendation |
-| `GET` | `/api/trips/{id}` | Reload a saved plan |
-| `GET` | `/api/trips/{id}/heatmap` | Corridor grid + 49 hourly risk frames |
-| `GET` | `/api/schema/`, `/api/docs/` | OpenAPI + Swagger UI |
+### 5.4 API contract (v1, as built in Phase 3)
+The OpenAPI schema at `/api/schema/` is the source of truth; Swagger UI is at `/api/docs/`.
 
-Response shapes (trimmed):
+| Method | Path | Purpose | Errors (problem+json) |
+|--------|------|---------|-----------------------|
+| `GET` | `/api/geocode/?q=&limit=` | Autocomplete (proxied, cached 30 d) | 400, 429, 502, 503 |
+| `POST` | `/api/trips/` | Plan a trip → 201 + `Location` | 400, 422 no route, 429, 502, 503 |
+| `GET` | `/api/trips/{id}/` | Reload a saved plan (immutable snapshot, `Cache-Control: max-age=3600`) | 404 |
+| `GET` | `/api/trips/{id}/heatmap/` | Corridor grid + 49 hourly risk frames (built once, then stored) | 404, 502, 503 |
+| `GET` | `/api/health/` | Liveness | — |
+
+Request (`POST /api/trips/`):
 ```jsonc
-// POST /api/trips
 {
-  "id": "…", "recommended_route_id": "B", "warnings": [],
-  "routes": [{
-    "id": "B", "label": "Route B", "rank": 1, "recommended": true,
-    "distance_mi": 1004.2, "duration_s": 55320, "arrival_at": "2026-12-09T05:42:00Z",
-    "metrics": { "no_travel_mi": 0, "severe_mi": 0, "high_mi": 37.5, "avg_risk": 0.42 },
-    "summary": "Via I-80 W · 15 h 22 m",
-    "reason": "Fewest severe miles (0 vs 75 on Route A); +24 min vs fastest",
-    "geometry": "<encoded polyline, simplified for display>",
-    "timeline": [[0, 0], [12.3, 840]],          // [mile, seconds] for truck-position-at-hour
+  "origin":      { "label": "Chicago, IL", "lat": 41.8781, "lng": -87.6298 },
+  "destination": { "label": "Denver, CO",  "lat": 39.7392, "lng": -104.9903 },
+  "departure_at": "2026-12-08T08:00:00-06:00",   // offset required for an unambiguous ETA
+  "load_weight_lb": 42000,                        // 1-80,000
+  "sample_interval_mi": 25                        // 10 | 25 | 50 | null (auto)
+}
+```
+
+Response (trimmed):
+```jsonc
+{
+  "id": "…", "created_at": "…", "request": { … }, "interval_mi": 50,
+  "recommended_route_id": "A", "warnings": [],
+  "routes": [{                                    // best first
+    "id": "A", "label": "Route A", "summary": "via I-80 · I-76",
+    "rank": 1, "recommended": true,
+    "reason": "Equal weather risk; fastest by 2 h 31 min.",
+    "distance_mi": 1003.6, "duration_s": 49680,
+    "departure_at": "…Z", "arrival_at": "…Z",
+    "metrics": { "no_travel_mi": 0, "severe_mi": 0, "high_mi": 0, "unknown_mi": 0,
+                 "avg_risk": 0.0, "max_level": "LOW" },
+    "geometry": "<encoded polyline, ~500 vertices>",
+    "elapsed_s": [0, 73, …],                      // per vertex: truck position at any hour
     "checkpoints": [{
-      "mi": 25, "lat": 41.6, "lng": -88.1, "eta": "…",
-      "wind_mph": 31.2, "gust_mph": 44.0, "rain_in_hr": 0.02, "snow_in_hr": 0.0,
-      "level": "MODERATE", "drivers": ["wind"], "covers_mi": [12.5, 37.5]
+      "index": 1, "mile": 50, "lat": 41.6, "lng": -88.9, "eta": "…Z",
+      "covers_from_mi": 25, "covers_to_mi": 75, "level": "MODERATE",
+      "weather": { "wind_mph": 31.2, "gust_mph": 44.0, "rain_in_hr": 0.02, "snow_in_hr": 0 },
+      "factors": { "wind": "MODERATE", "rain": "LOW", "snow": "LOW" },
+      "drivers": ["wind"],
+      "load_rule": null                           // or { "id": "wind_35_44_over_40k", "description": "…" }
     }]
   }]
 }
-// GET /api/trips/{id}/heatmap — compact: one digit (0–4, '-' = unknown) per hour per point
-{ "start_at": "2026-12-08T14:00:00Z", "hours": 49, "spacing_deg": 0.25,
-  "points": [[41.50, -88.25, "0001112223333221100…"]] }
 ```
 
-**Heatmap corridor lattice.** For each route, take a point every *S* miles. At each one, add points at perpendicular offsets of −B … +B miles (B ≈ 30 mi), snap them to the *S* grid and dedupe. *S* adapts so that there are at most about 600 points. Each point's 49 frames are classified with the **same** `RiskClassifier`, using the trip's load weight.
+Heatmap (`GET /api/trips/{id}/heatmap/`), columnar so it maps straight onto a GeoJSON source:
+```jsonc
+{ "trip_id": "…", "start_at": "2026-12-08T14:00:00Z", "hours": 49, "spacing_deg": 0.45,
+  "points": { "lat": [41.4, …], "lng": [-88.2, …], "levels": ["0001112223333221100…", …] } }
+```
+
+**Heatmap corridor lattice.** For each route, take a point every *S* miles. At each one, add points at perpendicular offsets of −B … +B miles (B = 30 mi), snap them to the *S* grid and dedupe. *S* grows from 0.1° until the lattice fits the point budget. Each point's 49 frames use the **same** `RiskClassifier` and reading rule as checkpoints, with the trip's load weight.
+
+*Point budget (Phase 3 measurement):* Open-Meteo counts **every location as one API call** (free tier: 600/min, 10,000/day). So the budget defaults to **300** (`HEATMAP_MAX_POINTS`), not 600. Chicago → Denver with three diverging routes then gets 296 points at 0.45° (~31 mi) spacing. Planning plus heatmap costs ~370 calls on a cold cache, so ~25 fresh long trips a day on the free tier. On a paid plan, `HEATMAP_MAX_POINTS=1000` gives ~0.25°.
+
+*Snapshots:* a trip and its heatmap reflect the forecast at planning time and are never recomputed. Re-planning gives fresh weather.
 
 ---
 

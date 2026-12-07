@@ -77,6 +77,7 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "EXCEPTION_HANDLER": "routecast.api.exceptions.problem_exception_handler",
     "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "trip_plan": env("THROTTLE_TRIP_PLAN", default="20/min"),
@@ -89,6 +90,11 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Weather-aware truck route recommendations.",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "RiskLevelEnum": "routecast.api.serializers.LEVEL_CHOICES",
+        "HazardLevelEnum": "routecast.api.serializers.FACTOR_CHOICES",
+        "HazardEnum": "routecast.api.serializers.HAZARD_CHOICES",
+    },
 }
 
 # ---------------------------------------------------------------- Routecast
@@ -99,6 +105,9 @@ HTTP_TIMEOUT_SECONDS: float = env.float("HTTP_TIMEOUT_SECONDS", default=15.0)
 FORECAST_CACHE_TTL_MINUTES: int = env.int("FORECAST_CACHE_TTL_MINUTES", default=60)
 # Routing providers expect gross vehicle weight; the driver enters cargo weight.
 TRUCK_TARE_WEIGHT_LB: int = env.int("TRUCK_TARE_WEIGHT_LB", default=35_000)
+# Heatmap corridor: half-width and point budget (each point is one weather lookup).
+HEATMAP_BUFFER_MI: float = env.float("HEATMAP_BUFFER_MI", default=30.0)
+HEATMAP_MAX_POINTS: int = env.int("HEATMAP_MAX_POINTS", default=300)
 
 # ---------------------------------------------------------------- logging
 LOGGING = {

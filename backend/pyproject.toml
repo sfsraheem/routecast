@@ -108,4 +108,7 @@ forbidden_modules = [
 name = "API never reaches into adapters"
 type = "forbidden"
 source_modules = ["routecast.api"]
-forbidden_modules = ["routecast.adapters", "httpx"]
+forbidden_modules = ["routecast.adapters", "httpx", "routecast.models"]
+# The API gets its collaborators from the composition root (routecast.container),
+# which necessarily imports adapters; only *direct* imports are forbidden here.
+allow_indirect_imports = true
