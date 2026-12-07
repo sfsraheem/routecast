@@ -1,0 +1,56 @@
+"""Interfaces the application needs from the outside world (PLAN §4.2, §5.2).
+
+Use cases depend on these Protocols only; concrete adapters (TomTom,
+Open-Meteo, caches, test fakes) are wired in ``routecast.container``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from typing import Protocol
+
+from routecast.domain.forecast import HourlyForecast
+from routecast.domain.geo import GridCell
+from routecast.domain.models import LatLng, Place, RoutePath, TruckProfile
+
+
+class ProviderError(Exception):
+    """A third-party service failed or returned something unusable."""
+
+
+class ProviderUnavailableError(ProviderError):
+    """The service is down, timing out, or rate-limiting us; retrying later may work."""
+
+
+class NoRouteFoundError(ProviderError):
+    """The router could not connect origin and destination."""
+
+
+class Geocoder(Protocol):
+    def search(self, query: str, limit: int = 5) -> list[Place]: ...
+
+
+class Router(Protocol):
+    def routes(
+        self,
+        origin: LatLng,
+        destination: LatLng,
+        depart_at: datetime,
+        truck: TruckProfile,
+        max_routes: int = 3,
+    ) -> list[RoutePath]:
+        """Up to ``max_routes`` distinct routes, the provider's preferred one first."""
+        ...
+
+
+class WeatherForecaster(Protocol):
+    def hourly(
+        self, cells: Sequence[GridCell], start: datetime, hours: int
+    ) -> Mapping[GridCell, HourlyForecast]:
+        """Hourly forecasts beginning at ``start`` (UTC, on the hour).
+
+        Cells the provider cannot serve are omitted from the result rather than
+        raising, so one bad location never sinks a whole trip.
+        """
+        ...

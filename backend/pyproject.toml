@@ -1,0 +1,111 @@
+[project]
+name = "routecast-backend"
+version = "0.1.0"
+description = "Routecast API — weather-aware truck route recommendations"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.2,<5.3",
+    "djangorestframework>=3.16",
+    "drf-spectacular>=0.28",
+    "django-environ>=0.12",
+    "django-cors-headers>=4.6",
+    "psycopg[binary]>=3.2",
+    "httpx>=0.28",
+    "gunicorn>=23",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.9",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.120",
+    "respx>=0.22",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "django-stubs[compatible-mypy]>=5.1",
+    "djangorestframework-stubs[compatible-mypy]>=3.15",
+    "import-linter>=2.1",
+]
+
+[tool.uv]
+package = false
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+testpaths = ["routecast/tests"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers -m 'not live'"
+markers = ["live: calls real third-party APIs (needs network and API keys)"]
+
+[tool.coverage.run]
+branch = true
+source = ["routecast"]
+omit = ["routecast/tests/*", "routecast/migrations/*"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["routecast/migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "SIM", "N", "C4", "RUF",
+    "DJ",   # django
+    "PT",   # pytest style
+    "DTZ",  # naive datetimes are bugs in a timezone-heavy app
+    "TID",  # tidy imports
+]
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+files = ["config", "routecast"]
+exclude = ["routecast/migrations/"]
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+
+[[tool.mypy.overrides]]
+module = "routecast.tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+
+[[tool.mypy.overrides]]
+module = ["environ.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings"
+
+# ---------------------------------------------------------------- import-linter
+# Enforces the hexagonal layering described in docs/PLAN.md §4.2.
+[tool.importlinter]
+root_packages = ["routecast"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure Python"
+type = "forbidden"
+source_modules = ["routecast.domain"]
+forbidden_modules = [
+    "django", "rest_framework", "httpx",
+    "routecast.ports", "routecast.application", "routecast.adapters",
+    "routecast.api", "routecast.models", "routecast.container",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application depends only on domain and ports"
+type = "forbidden"
+source_modules = ["routecast.application"]
+forbidden_modules = [
+    "django", "rest_framework", "httpx",
+    "routecast.adapters", "routecast.api", "routecast.models", "routecast.container",
+]
+
+[[tool.importlinter.contracts]]
+name = "API never reaches into adapters"
+type = "forbidden"
+source_modules = ["routecast.api"]
+forbidden_modules = ["routecast.adapters", "httpx"]

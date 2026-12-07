@@ -1,0 +1,393 @@
+# Routecast — Implementation Plan (Draft v0.1)
+
+> Status: **Draft for review** · 2026-12-07
+> Stack: React + TypeScript (Vite) · Django + DRF · PostgreSQL
+
+Routecast helps a truck driver pick the safest route between two places. It takes the forecast
+weather at the time the truck will actually reach each part of the route, applies the rules for
+weather and load, and weighs that risk against travel time.
+
+---
+
+## 1. Scope
+
+### In scope (v1)
+| # | Requirement | Where it lives |
+|---|-------------|----------------|
+| R1 | Input: origin, destination, departure date/time, load weight | `TripForm` → `POST /api/trips` |
+| R2 | 3 route options from a routing API | `Router` port → TomTom adapter (+ fallback) |
+| R3 | Weather sampled every 10 / 25 / 50 mi at the truck's ETA | `domain/sampling.py` + `WeatherForecaster` port |
+| R4 | Risk from the weather thresholds and load rules | `domain/risk/*` |
+| R5 | Recommendation: severe miles → high miles → average risk → time | `domain/recommendation.py` |
+| R6 | Map showing routes, checkpoints, risk, ETAs and summaries | `MapView`, `RouteCards`, `CheckpointPopup` |
+| R7 | Corridor weather heatmap with a 0–48 h slider | `GET /api/trips/{id}/heatmap` + `HeatmapLayer` + `TimeSlider` |
+
+### Not in v1 (written down so nobody assumes they're in)
+- Hours-of-service breaks (30-min / 10-h rest). ETAs assume continuous driving at the provider's traffic-aware speeds. This is the best candidate for v2.
+- Live GPS tracking or re-routing, user accounts, a mobile app.
+- Hazards that aren't in the rule table: ice, fog/visibility, temperature.
+- Our own routing engine (not required by the brief).
+
+---
+
+## 2. Proposed decisions (need your sign-off)
+
+| ID | Decision | Proposal | Why | Alternatives considered |
+|----|----------|----------|-----|-------------------------|
+| D1 | Routing + geocoding | **TomTom** Routing + Search APIs (one key) | Has a real truck mode (`travelMode=truck`, `vehicleWeight`, `vehicleCommercial`), `maxAlternatives` 0–5, `departAt` for traffic predicted at departure time, and a per-point `progress` array (distance and travel time) that makes ETAs exact. The free tier allows 2,500 non-tile requests a day. | **OpenRouteService**: the hosted API only computes alternatives for trips under 100 km, so it can't serve long-haul trips. **HERE v8**: good truck routing, but the free tier needs a card on file. **Mapbox / Google**: no truck profile. |
+| D2 | Weather | **Open-Meteo** forecast API | No key, hourly data out to 16 days, many locations per request, and `wind_speed_10m`, `wind_gusts_10m`, `rain`, `showers` and `snowfall` are all available. | OpenWeather One Call (paid after 1k calls a day). Tomorrow.io (stricter quotas). |
+| D3 | Database | **PostgreSQL 16+** in Docker; JSONB for bulky payloads | Strong JSONB support and timezone-aware timestamps. PostGIS can be added later if we need spatial queries. | MySQL 8 would also work; Postgres JSONB is more convenient here. |
+| D4 | Map engine | **MapLibre GL JS** via `react-map-gl` + OpenFreeMap basemap (no key) | Everything is drawn on the GPU in WebGL, including the native heatmap layer. Moving the slider only changes a paint property, so there's no re-upload and scrubbing stays at 60 fps. | Leaflet + leaflet.heat (canvas, noticeably less smooth), deck.gl (more than we need). |
+| D5 | Frontend | React 19 + TS + Vite, TanStack Query (server state), Zustand (UI state), Tailwind | Small and fast. Server state and UI state are kept separate. | Redux Toolkit (more boilerplate than this app needs). |
+| D6 | Backend | Django 5.2 LTS + DRF + drf-spectacular (OpenAPI), httpx, pytest | Matches the brief. OpenAPI lets us generate the frontend's TypeScript types. | Async DRF (`adrf`). Instead, plain sync views run provider calls in parallel with a thread pool. |
+| D7 | Sampling interval | User picks **10 / 25 / 50 mi**. The default is chosen from trip length (≤300 mi → 10, ≤1,000 → 25, else 50). | The brief doesn't make the interval an input, so "auto" plus a manual override covers both readings. | Fixed 10 mi (too many weather calls on long trips). |
+| D8 | Wind metric | Classify on **sustained** `wind_speed_10m`; show gusts for information | The thresholds (55 mph = No Travel) match the scale of sustained wind; using gusts would mark most storms No Travel. | Gusts, or a blend. **Your call.** |
+| D9 | "Severe miles" | **Severe or worse** (Severe + No Travel). Routes with any No-Travel miles always rank below routes with none. | A route with a No-Travel stretch shouldn't beat a route that only has Severe miles. | Count No Travel separately and ignore it in ranking (unsafe). |
+| D10 | Heatmap time base | Slider runs **T+0 … T+48 h from departure**. Truck markers show where each route's truck would be at that hour. | Ties the heatmap directly to the trip. | Slider from "now". |
+| D11 | Time zones | UTC everywhere in the backend. Departure is entered in the browser's local time and sent as ISO-8601 with an offset. ETAs are shown in local time with the zone abbreviation. | Avoids a whole class of DST and time-zone bugs. | — |
+| D12 | Units | Imperial (mi, mph, in/hr, lb) end to end. Convert at adapter boundaries only (TomTom kg/m, Open-Meteo cm). | The rules are written in imperial units. | — |
+
+---
+
+## 3. Domain rules — the brief turned into exact rules
+
+### 3.1 Risk levels
+| Level | Score | Color |
+|-------|-------|-------|
+| `LOW` | 0 | green |
+| `MODERATE` | 1 | yellow |
+| `HIGH` | 2 | orange |
+| `SEVERE` | 3 | red |
+| `NO_TRAVEL` | 4 | dark purple |
+| `UNKNOWN` | – | gray (ETA beyond the forecast horizon, or provider error) |
+
+### 3.2 Thresholds (half-open intervals, so every value falls in exactly one band)
+| Factor | Low | Moderate | High | Severe | No Travel |
+|--------|-----|----------|------|--------|-----------|
+| Wind (mph) | `< 25` | `[25, 35)` | `[35, 45)` | `[45, 55)` | `≥ 55` |
+| Rain (in/hr) | `< 0.10` | `[0.10, 0.25)` | `[0.25, 0.50)` | `[0.50, 1.00]` | `> 1.00` |
+| Snow (in/hr) | `< 0.5` | `[0.5, 1.0)` | `[1.0, 2.0)` | `[2.0, 3.0]` | `> 3.0` |
+
+- "25–34 mph" is read as `[25, 35)`, so 34.6 mph is Moderate rather than falling into a gap.
+- Where the brief's ranges overlap (rain 0.25, 0.50; snow 1.0, 2.0), the boundary value goes to the **higher** band.
+- Rain and snow say "over" for No Travel, so exactly 1.00 in/hr rain and exactly 3.0 in/hr snow are **Severe**.
+- Rain = `rain + showers`. Snow = `snowfall` converted to inches. Both are Open-Meteo's preceding-hour totals, which equal an in/hr rate.
+- The thresholds are stored as **data** (a table of bands), not as if/else chains. That makes them easy to audit, and each boundary gets its own parametrized test.
+
+### 3.3 Load rules (adjust the wind level only)
+| Wind | Load | Result |
+|------|------|--------|
+| `≥ 55` | any | `NO_TRAVEL` |
+| `[45, 55)` | `> 30,000 lb` | `NO_TRAVEL` |
+| `[35, 45)` | `> 40,000 lb` | `SEVERE` |
+
+`wind_level = max(base_wind_level, load_rule_level)`. Exactly 30,000 lb and exactly 40,000 lb do **not** trigger a rule, because the brief says ">".
+
+### 3.4 Checkpoint level
+`level = max(wind_level, rain_level, snow_level)`. We also store **which factors drove the level** (for example `["wind:load_rule_45_30k"]`) so the UI can explain every rating.
+
+### 3.5 Checkpoints and ETAs
+1. Walk the full-resolution route polyline using cumulative haversine distance.
+2. Place checkpoints at mile 0, every N miles, and the destination. A trip shorter than N miles gets the origin and destination only.
+3. ETA = `departure + t(d)`. `t(d)` is interpolated linearly from TomTom's per-point cumulative travel times.
+
+### 3.6 Looking up the forecast for a checkpoint
+- Each checkpoint's coordinates are snapped to a **0.1° grid cell** (≤ ~3.5 mi offset) before calling the weather API. Routes overlap a lot, so this lets them share forecasts and the cache.
+- Precipitation and snow use the hourly bucket whose preceding hour **contains** the ETA (ceil to the hour). Wind uses the **nearest** hour, since it's an instantaneous value.
+- An ETA beyond the forecast horizon gives `UNKNOWN`. Its miles are excluded from the averages, and the route is flagged with a warning.
+
+### 3.7 Route metrics
+Each checkpoint covers the miles **halfway to each neighbouring checkpoint** (the first one starts at mile 0, the last one ends at the destination). The covered miles always add up to the route length.
+- `no_travel_mi` = miles covered by No-Travel checkpoints
+- `severe_mi` = miles covered by Severe **or worse** checkpoints (D9)
+- `high_mi` = miles covered by High checkpoints
+- `avg_risk` = Σ(score × miles) / known miles (distance-weighted)
+- `duration_s`, `distance_mi`, `arrival_at`
+
+### 3.8 Recommendation
+The routes are sorted by the tuple `(no_travel_mi > 0, severe_mi, high_mi, round(avg_risk, 2), duration_s)` and the first one is recommended. This follows the brief's priority order exactly; the only addition is the No-Travel check from D9.
+Miles are rounded to 0.1 mi before comparing, so floating-point noise can't decide the winner.
+Each route gets a generated **reason** that names the deciding criterion, for example:
+*"Recommended: 0 severe mi vs 75 on Route A; adds 24 min."*
+If every route has No-Travel miles, the best one is still shown, with a prominent "No safe route at this departure time" warning.
+
+### 3.9 Making sure there are always 3 routes
+TomTom is asked for `maxAlternatives=2` (plus deviation thresholds so the alternatives differ meaningfully). If fewer than 3 distinct routes come back:
+1. Generate via-point alternatives: route through points offset perpendicular to the main route's midpoint, at ±15% of the route length.
+2. Drop near-duplicates (more than 90% shared distance).
+3. If fewer than 3 still remain, return what we have and add a warning. The app never invents a route.
+
+---
+
+## 4. Architecture
+
+### 4.1 Overview
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI[React UI<br/>TripForm · RouteCards · MapView · TimeSlider]
+  end
+  subgraph Django
+    API[DRF API layer<br/>serializers · views · error mapping]
+    APP[Application use cases<br/>PlanTrip · BuildHeatmap]
+    DOM[Domain - pure Python<br/>sampling · risk · scoring · recommendation]
+    PORTS{{Ports - Protocols<br/>Geocoder · Router · WeatherForecaster · ForecastCache}}
+    ADP[Adapters<br/>TomTom · Open-Meteo · CachedForecaster]
+    DB[(PostgreSQL)]
+  end
+  TT[(TomTom APIs)]
+  OM[(Open-Meteo)]
+
+  UI -- JSON/HTTPS --> API --> APP --> DOM
+  APP --> PORTS
+  ADP -. implements .-> PORTS
+  ADP --> TT
+  ADP --> OM
+  ADP --> DB
+  APP --> DB
+```
+
+### 4.2 Layers (hexagonal / ports and adapters)
+| Layer | May import | Must not import |
+|-------|-----------|-----------------|
+| `domain/` | stdlib only | Django, httpx, adapters |
+| `ports.py` | domain | anything concrete |
+| `application/` | domain, ports | adapters, Django ORM |
+| `adapters/` | ports, domain, httpx, Django ORM | api |
+| `api/` | application, serializers | adapters directly |
+| `container.py` (composition root) | everything | — |
+
+These boundaries are checked in CI with `import-linter`.
+
+### 4.3 How the design follows SOLID
+| Principle | How it shows up here |
+|-----------|---------------------|
+| **S**ingle responsibility | `CheckpointSampler`, `RiskClassifier`, `RouteScorer`, `RouteRecommender`, `TomTomRouter`, `OpenMeteoForecaster` each do one thing. Views only translate HTTP. |
+| **O**pen/closed | Thresholds and load rules are data and strategy objects. Adding a hazard such as ice, or a new load rule, means adding a band or rule rather than editing the classifier. A new provider is a new adapter. |
+| **L**iskov substitution | Every `WeatherForecaster` (Open-Meteo, cached, in-memory fake) passes the same **contract test suite**. |
+| **I**nterface segregation | Small, separate ports (`Geocoder`, `Router`, `WeatherForecaster`, `ForecastCache`) rather than one "MapsClient". |
+| **D**ependency inversion | Use cases depend on Protocols. The real implementations are wired in `container.py` from settings. Tests inject fakes. |
+
+Other principles we'll follow: twelve-factor config (env vars, `.env.example`), immutable domain value objects (frozen dataclasses), pure functions in the domain, TDD for domain logic, and type checking (mypy / tsc strict).
+
+### 4.4 Request flow — `POST /api/trips`
+1. Validate the input. Departure must be between `now − 1 h` and `now + 7 d`; load must be 1–80,000 lb; origin and destination must differ.
+2. Geocode (cached) if the client sent free text rather than coordinates.
+3. `Router.routes(origin, dest, depart_at, truck_profile)` → up to 3 `RoutePath`s, with the fallback from §3.9.
+4. Sample checkpoints and ETAs for each route (pure domain code).
+5. Collect the grid cells across all routes, dedupe them, and call `WeatherForecaster.hourly(cells, window)`. This goes through the DB cache with a 60-min TTL, and cache misses are sent to Open-Meteo in parallel batches of 50 locations.
+6. Classify → score → recommend → build reasons.
+7. Save the `TripPlan` and `RouteOption` rows, then return the response.
+8. The frontend then calls `GET /api/trips/{id}/heatmap` separately. Routes appear first and the heatmap streams in after, so the page feels faster.
+
+### 4.5 Quotas, caching and resilience
+- **Forecast cache** (Postgres): keyed by `cell_key` with a 60-min TTL, because forecasts refresh roughly hourly.
+- **Geocode cache**: normalized query, 30-day TTL. The frontend debounces autocomplete by 300 ms.
+- **httpx clients**: timeouts, plus 2 retries with jittered backoff on 429/5xx.
+- **DRF throttling** on `POST /api/trips` protects the provider quotas.
+- **Errors**: provider errors map to domain exceptions, and those map to RFC 7807 problem+json with friendly messages, for example "Weather service unavailable, try again in a minute".
+- **API keys stay on the server.** The browser never sees the TomTom key; autocomplete goes through our backend.
+
+---
+
+## 5. Backend design
+
+### 5.1 Layout
+```
+backend/
+├── pyproject.toml            # ruff, mypy, pytest config
+├── manage.py
+├── config/                   # settings (django-environ), urls, wsgi/asgi
+└── routecast/
+    ├── domain/
+    │   ├── models.py         # LatLng, RoutePath, Checkpoint, WeatherSample, RiskAssessment, RouteMetrics
+    │   ├── geo.py            # haversine, cumulative distance, interpolate_along, perpendicular_offset
+    │   ├── sampling.py       # CheckpointSampler (+ ETA interpolation)
+    │   ├── risk/
+    │   │   ├── levels.py     # RiskLevel enum (ordered, scored)
+    │   │   ├── thresholds.py # band tables (data)
+    │   │   ├── load_rules.py # LoadRule strategies (data)
+    │   │   └── classifier.py # RiskClassifier
+    │   ├── scoring.py        # RouteScorer (mile attribution, metrics)
+    │   └── recommendation.py # RouteRecommender + reason builder
+    ├── ports.py              # Protocols
+    ├── application/
+    │   ├── plan_trip.py      # PlanTrip use case
+    │   ├── build_heatmap.py  # corridor lattice + 49 hourly frames
+    │   └── dto.py
+    ├── adapters/
+    │   ├── tomtom/           # geocoder.py, router.py, mappers.py
+    │   ├── open_meteo/       # forecaster.py (batching, unit normalization)
+    │   ├── cache.py          # CachedForecaster (decorator) backed by ORM
+    │   └── alternatives.py   # via-point fallback generator
+    ├── api/                  # serializers.py, views.py, urls.py, exceptions.py
+    ├── models.py             # Django ORM (persistence only)
+    ├── container.py          # composition root
+    └── tests/                # domain/ · application/ · adapters/ (recorded fixtures) · api/
+```
+
+### 5.2 Ports (sketch)
+```python
+class Geocoder(Protocol):
+    def search(self, query: str, limit: int = 5) -> list[Place]: ...
+
+class Router(Protocol):
+    def routes(self, origin: LatLng, dest: LatLng, depart_at: datetime,
+               truck: TruckProfile, max_routes: int = 3) -> list[RoutePath]: ...
+
+class WeatherForecaster(Protocol):
+    def hourly(self, cells: Sequence[GridCell], start: datetime,
+               hours: int) -> Mapping[GridCell, HourlySeries]: ...
+```
+
+### 5.3 Data model
+| Table | Key columns | Notes |
+|-------|-------------|-------|
+| `trip_plan` | `id uuid PK`, origin/destination label + lat/lng, `departure_at timestamptz`, `load_weight_lb int`, `sample_interval_mi smallint`, `recommended_route_id`, `warnings jsonb`, `created_at` | One row per planning request. Each has a shareable URL `/trips/{id}`. |
+| `route_option` | `id`, `trip_id FK`, `label`, `rank`, `is_recommended`, `distance_mi`, `duration_s`, `no_travel_mi`, `severe_mi`, `high_mi`, `avg_risk`, `geometry text` (encoded polyline), `checkpoints jsonb`, `reason` | The summary columns can be queried. The bulky checkpoint list is stored as JSONB. |
+| `trip_heatmap` | `trip_id PK/FK`, `start_at`, `spacing_deg`, `frames jsonb` | Built lazily the first time it's requested. |
+| `forecast_cache` | `cell_key PK`, `fetched_at`, `series jsonb` | TTL check at read time. A periodic management command purges stale rows. |
+| `geocode_cache` | `query_norm PK`, `results jsonb`, `fetched_at` | |
+
+### 5.4 API contract (v1)
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/api/geocode?q=` | Autocomplete (proxied, cached) |
+| `POST` | `/api/trips` | Plan a trip → routes, checkpoints, metrics, recommendation |
+| `GET` | `/api/trips/{id}` | Reload a saved plan |
+| `GET` | `/api/trips/{id}/heatmap` | Corridor grid + 49 hourly risk frames |
+| `GET` | `/api/schema/`, `/api/docs/` | OpenAPI + Swagger UI |
+
+Response shapes (trimmed):
+```jsonc
+// POST /api/trips
+{
+  "id": "…", "recommended_route_id": "B", "warnings": [],
+  "routes": [{
+    "id": "B", "label": "Route B", "rank": 1, "recommended": true,
+    "distance_mi": 1004.2, "duration_s": 55320, "arrival_at": "2026-12-09T05:42:00Z",
+    "metrics": { "no_travel_mi": 0, "severe_mi": 0, "high_mi": 37.5, "avg_risk": 0.42 },
+    "summary": "Via I-80 W · 15 h 22 m",
+    "reason": "Fewest severe miles (0 vs 75 on Route A); +24 min vs fastest",
+    "geometry": "<encoded polyline, simplified for display>",
+    "timeline": [[0, 0], [12.3, 840]],          // [mile, seconds] for truck-position-at-hour
+    "checkpoints": [{
+      "mi": 25, "lat": 41.6, "lng": -88.1, "eta": "…",
+      "wind_mph": 31.2, "gust_mph": 44.0, "rain_in_hr": 0.02, "snow_in_hr": 0.0,
+      "level": "MODERATE", "drivers": ["wind"], "covers_mi": [12.5, 37.5]
+    }]
+  }]
+}
+// GET /api/trips/{id}/heatmap — compact: one digit (0–4, '-' = unknown) per hour per point
+{ "start_at": "2026-12-08T14:00:00Z", "hours": 49, "spacing_deg": 0.25,
+  "points": [[41.50, -88.25, "0001112223333221100…"]] }
+```
+
+**Heatmap corridor lattice.** For each route, take a point every *S* miles. At each one, add points at perpendicular offsets of −B … +B miles (B ≈ 30 mi), snap them to the *S* grid and dedupe. *S* adapts so that there are at most about 600 points. Each point's 49 frames are classified with the **same** `RiskClassifier`, using the trip's load weight.
+
+---
+
+## 6. Frontend design
+
+### 6.1 Layout
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Routecast                                          [Legend] [Layers] │
+├──────────────────┬───────────────────────────────────────────────────┤
+│ Trip form        │                                                   │
+│ origin ▸ dest    │            MAP (MapLibre, WebGL)                  │
+│ depart · load    │   routes colored by checkpoint risk               │
+│ interval 10|25|50│   checkpoint dots → popup (ETA, wind/rain/snow,   │
+│ [Plan route]     │   level, which rule fired)                        │
+├──────────────────┤   heatmap overlay · truck markers at slider hour  │
+│ ★ Route B  REC   │                                                   │
+│   15h22 · 0 sev  │                                                   │
+│ Route A          │  ┌─────────────────────────────────────────────┐  │
+│ Route C          │  │ ▶  ━━━━━━━━●━━━━━━━━━━━━  T+14h · Tue 04:00  │  │
+├──────────────────┤  └─────────────────────────────────────────────┘  │
+│ Checkpoint table │                                                   │
+└──────────────────┴───────────────────────────────────────────────────┘
+```
+On mobile, the sidebar becomes a bottom sheet and the map stays full-screen.
+
+### 6.2 Structure
+```
+frontend/src/
+├── api/            # client.ts, generated types (openapi-typescript), query hooks
+├── features/
+│   ├── trip-form/  # TripForm, PlaceAutocomplete, validation (zod)
+│   ├── routes/     # RouteCards, RouteCard, CheckpointTable, recommendation banner
+│   ├── map/        # MapView, layers/ (routes, checkpoints, trucks), CheckpointPopup
+│   └── heatmap/    # HeatmapLayer, TimeSlider, useForecastHour
+├── lib/            # risk scale & colors, formatters (duration, distance, tz), polyline decode
+├── store/          # Zustand: selectedRouteId, hoveredCheckpoint, hour, playing, layers
+└── App.tsx
+```
+
+### 6.3 Keeping the map and slider fast (40% of the grade)
+- **Everything on the map is a GeoJSON source drawn in WebGL**: routes, checkpoints and truck markers. We don't create React DOM markers, which get slow at hundreds of points.
+- Each route is split into **risk segments** (one feature per span a checkpoint covers) and styled with data-driven `line-color`. The selected route is drawn thick and opaque; the others are thin and faded.
+- **Moving the slider changes one paint property.** The heatmap source holds all 49 frames as properties `h0…h48`. Scrubbing calls `setPaintProperty('heatmap-weight', ['get', 'h' + hour])`, inside `requestAnimationFrame`. Data is never re-uploaded and React doesn't re-render. Truck positions are recomputed from `timeline` with a binary search and pushed with `source.setData` (3 points).
+- Heatmap radius is interpolated by zoom so the field stays smooth at every zoom level. The ramp goes transparent → yellow → orange → red → purple, matching the risk legend.
+- Route geometry is simplified on the server (Douglas–Peucker) for display only; sampling uses the full geometry. The heatmap payload uses one digit per hour (~30 KB gzipped for 600 points).
+- The map bundle is code-split, routes render before the heatmap arrives, and loading skeletons fill the gap.
+- Budgets: interaction at 60 fps while scrubbing, under 3 s to first routes on a cold cache, under 1 s on a warm cache.
+
+### 6.4 Accessibility
+Risk is never shown by color alone: there's always a text label or icon. The slider and route cards work from the keyboard, popups are reachable by focus, and color contrast meets WCAG AA.
+
+---
+
+## 7. Quality strategy
+
+| Layer | Tooling | What we test |
+|-------|---------|--------------|
+| Domain (the 40% logic) | pytest, parametrized tables, Hypothesis | **Every threshold boundary** (24.99/25/34.99/35/…/55; rain 0.0999/0.10/0.25/0.50/1.00/1.0001; snow likewise). Load rules at 30,000 vs 30,001 and 40,000 vs 40,001. Covered miles always add up to the route length. Ranking is a strict total order. ETA interpolation. Short trips. Target **100% branch coverage** on `domain/`. |
+| Application | pytest + fakes injected through ports | PlanTrip end to end with deterministic fake router and weather; the <3-routes fallback; unknown-forecast handling |
+| Adapters | pytest + `respx` recorded fixtures | Parsing TomTom/Open-Meteo responses, unit conversion, batching, retries. A shared **contract test suite** runs against every `WeatherForecaster`. |
+| API | DRF `APIClient` | Validation errors, problem+json, throttling, response schema matches OpenAPI |
+| Frontend | Vitest + React Testing Library | Form validation, route card ordering and badges, slider → hour mapping, truck position math, formatters |
+| E2E smoke | Playwright (mocked API) | Plan a trip → see 3 routes → open a checkpoint → scrub the slider |
+| Static | ruff, mypy (strict on domain), import-linter; ESLint, Prettier, `tsc --noEmit` | Run in pre-commit hooks and in CI (GitHub Actions) |
+
+No live API calls in CI. The live provider tests sit behind `pytest -m live`.
+
+---
+
+## 8. Milestones
+
+| Phase | Deliverable | Exit criteria |
+|-------|-------------|---------------|
+| **P0 Foundations + API spike** | git repo, `docker compose up` (Postgres + Django + Vite), settings from env, lint/test tooling, pre-commit. Spike scripts check TomTom alternatives on long-haul pairs (e.g., Chicago→Denver) and Open-Meteo units. | Both apps boot. Spike findings recorded in `docs/adr/0001-providers.md`. |
+| **P1 Domain core (TDD)** | geo, sampling, risk classifier, load rules, scoring, recommendation | 100% branch coverage on `domain/`; boundary tables pass |
+| **P2 Adapters + cache** | TomTom geocoder/router, via-point fallback, Open-Meteo forecaster, `CachedForecaster` | Contract tests pass for real (fixtures) and fake adapters |
+| **P3 Use cases + API** | PlanTrip, BuildHeatmap, persistence, endpoints, OpenAPI, throttling, error mapping | API tests green; full plan works from Swagger |
+| **P4 Frontend core** | Form + autocomplete, map with risk-colored routes and checkpoints, route cards, recommendation reason, popups, checkpoint table | A trip can be planned end to end in the browser |
+| **P5 Heatmap + slider** | Corridor heatmap, slider with play/pause, truck markers by hour | Smooth scrubbing on a ~1,000-mi trip (profiled) |
+| **P6 Hardening** | Loading/error/empty states, responsive layout, a11y pass, performance profiling, Playwright smoke | Budgets in §6.3 met |
+| **P7 Docs + walkthrough** | README (setup, env, architecture, assumptions), ADRs, `docs/WALKTHROUGH.md` with screenshots, demo script | Someone new can run it in under 10 minutes |
+
+---
+
+## 9. Risks and how we handle them
+| Risk | Mitigation |
+|------|-----------|
+| TomTom returns fewer than 3 distinct routes | Via-point fallback and dedupe (§3.9); warn rather than invent a route |
+| Provider quotas (TomTom 2,500/day; Open-Meteo 600/min, 10k/day) | Grid snapping, cross-route dedupe, DB caches, batching, DRF throttling |
+| Open-Meteo's free tier doesn't allow commercial use | Fine for development and demos; a production Routecast needs a paid Open-Meteo plan (the adapter doesn't change) |
+| ETA beyond the forecast horizon | Departure limited to ≤ 7 days ahead; `UNKNOWN` level plus a warning |
+| Time-zone / DST bugs | UTC internally; tests across DST transitions |
+| Large payloads slow down the UI | Simplified geometry, one-digit frames, gzip, heatmap loaded after routes |
+| Domain rules misread | §3 is the single source of truth, each rule has tests, and you sign off on the assumptions |
+
+---
+
+## 10. Open questions for you
+1. **D1** — OK to use **TomTom**? You'd need to create a free key at developer.tomtom.com. Or would you prefer HERE?
+2. **D7** — Sampling interval: user-selectable 10/25/50, with "auto" as the default?
+3. **D8** — Classify wind on **sustained** speed (recommended) or on gusts?
+4. **D9** — Count No Travel inside "severe miles" and always rank No-Travel routes last?
+5. **D10** — Anchor the heatmap slider to **departure time** (recommended) or to "now"?
+6. **D3** — PostgreSQL OK?
+7. No user accounts or authentication in v1 — agreed?
+8. Geographic scope: US/Canada with imperial units only?
