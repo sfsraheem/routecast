@@ -15,7 +15,8 @@ No-Travel cells (red and purple) build over Laramie and Cheyenne on Route A's co
 Routecast recommends Route B and says why: "Route A is 36 min faster but has higher
 average risk (0.28 vs 0.00)."*
 
-**→ [Guided walkthrough and 5-minute demo script](docs/WALKTHROUGH.md)**
+**→ [Guided walkthrough and 5-minute demo script](docs/WALKTHROUGH.md)** ·
+**[Deploy it free on Vercel + Neon](docs/DEPLOY.md)**
 
 ---
 
@@ -154,7 +155,8 @@ curl -s localhost:8000/api/trips/ -H 'Content-Type: application/json' -d '{
 
 - **Providers and quotas:** TomTom's free tier allows 2,500 requests a day. Open-Meteo's free tier is 10,000 location-calls a day and **non-commercial**; a production deployment needs its paid plan. The heatmap's point budget (`HEATMAP_MAX_POINTS`, default 300) is sized to the free tier ([ADR 0001](docs/adr/0001-providers.md)).
 - **Cache maintenance:** run `manage.py purge_caches [--dry-run]` daily.
-- **Production:** set `DJANGO_DEBUG=false`, a real `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS`, and serve behind a TLS-terminating proxy. The HTTPS redirect and HSTS switch on automatically; see `backend/.env.example`.
+- **Hosting:** [docs/DEPLOY.md](docs/DEPLOY.md) deploys the React app and the Django API as two free Vercel projects with Neon Postgres. Migrations run on every deploy, and Vercel's hostnames are allowed automatically.
+- **Production elsewhere:** set `DJANGO_DEBUG=false`, a real `DJANGO_SECRET_KEY` and `DJANGO_ALLOWED_HOSTS`, and serve behind a TLS-terminating proxy. The HTTPS redirect and HSTS switch on automatically; see `backend/.env.example`.
 
 ## Known limitations
 

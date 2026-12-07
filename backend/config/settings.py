@@ -20,6 +20,13 @@ if (BASE_DIR / ".env").exists():
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="django-insecure-local-dev-only")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+# On Vercel, accept the deployment's own hostnames (system env vars set by Vercel)
+# so no host list has to be maintained per preview or production URL.
+ALLOWED_HOSTS += [
+    host
+    for name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
+    if (host := env(name, default=""))
+]
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
@@ -60,6 +67,10 @@ DATABASES = {
     )
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Serverless deployments reach Postgres through a transaction-mode pooler (e.g.
+# Neon's "-pooler" host), which cannot hold server-side cursors across queries.
+# The app never streams querysets, so disabling them costs nothing anywhere.
+DISABLE_SERVER_SIDE_CURSORS = True
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
