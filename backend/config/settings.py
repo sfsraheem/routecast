@@ -20,13 +20,12 @@ if (BASE_DIR / ".env").exists():
 SECRET_KEY = env("DJANGO_SECRET_KEY", default="django-insecure-local-dev-only")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
 ALLOWED_HOSTS: list[str] = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
-# On Vercel, accept the deployment's own hostnames (system env vars set by Vercel)
-# so no host list has to be maintained per preview or production URL.
-ALLOWED_HOSTS += [
-    host
-    for name in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL")
-    if (host := env(name, default=""))
-]
+# On Vercel (which sets VERCEL=1), accept any *.vercel.app hostname: production,
+# preview and renamed-project domains all work without a host list. Vercel only
+# routes this project's own domains to this function, so the wildcard is safe.
+# A custom domain still goes in DJANGO_ALLOWED_HOSTS.
+if env("VERCEL", default=""):
+    ALLOWED_HOSTS.append(".vercel.app")
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
