@@ -90,7 +90,7 @@ migrations before it starts serving traffic.
 | Symptom | Cause | Fix |
 |---|---|---|
 | API build fails: *DATABASE_URL is not set* | Neon isn't connected to this environment | Step 2, connected to all environments; then redeploy |
-| `400 Bad Request` from the API | The request's host isn't allowed | Vercel's own domains are allowed automatically. For a custom domain, add `DJANGO_ALLOWED_HOSTS=your.domain` |
+| `400 Bad Request` from the API | The request's host isn't allowed | Any `*.vercel.app` domain is allowed automatically on Vercel (`VERCEL=1`). For a custom domain, add `DJANGO_ALLOWED_HOSTS=your.domain` |
 | Web app shows *"Cannot reach the Routecast server"* or 404s on `/api/…` | `frontend/vercel.json` points at the wrong API domain | Step 4.1 |
 | Planning returns *"TomTom rejected the API key"* | `TOMTOM_API_KEY` is missing or wrong | Set it on **routecast-api**, then redeploy (env changes need a redeploy) |
 | *"A data provider is temporarily unavailable"* mentioning Open-Meteo | Open-Meteo rate-limits by IP, and Vercel's outbound IPs are shared | Wait a minute and retry; forecasts are cached for an hour |
