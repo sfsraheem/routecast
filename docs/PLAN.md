@@ -1,6 +1,7 @@
-# Routecast — Implementation Plan (Draft v0.1)
+# Routecast — Implementation Plan
 
-> Status: **Draft for review** · 2026-12-07
+> Status: **Complete**: all eight phases (P0–P7) shipped. Drafted 2026-12-07; the
+> "as built" notes in §4–§6 record where the build departed from the draft, and why.
 > Stack: React + TypeScript (Vite) · Django + DRF · PostgreSQL
 
 Routecast helps a truck driver pick the safest route between two places. It takes the forecast
@@ -417,16 +418,18 @@ No live API calls in CI. The live provider tests sit behind `pytest -m live`.
 
 ## 8. Milestones
 
+All phases are complete. Each landed as a reviewed pull request with CI green.
+
 | Phase | Deliverable | Exit criteria |
 |-------|-------------|---------------|
-| **P0 Foundations + API spike** | git repo, `docker compose up` (Postgres + Django + Vite), settings from env, lint/test tooling, pre-commit. Spike scripts check TomTom alternatives on long-haul pairs (e.g., Chicago→Denver) and Open-Meteo units. | Both apps boot. Spike findings recorded in `docs/adr/0001-providers.md`. |
-| **P1 Domain core (TDD)** | geo, sampling, risk classifier, load rules, scoring, recommendation | 100% branch coverage on `domain/`; boundary tables pass |
-| **P2 Adapters + cache** | TomTom geocoder/router, via-point fallback, Open-Meteo forecaster, `CachedForecaster` | Contract tests pass for real (fixtures) and fake adapters |
-| **P3 Use cases + API** | PlanTrip, BuildHeatmap, persistence, endpoints, OpenAPI, throttling, error mapping | API tests green; full plan works from Swagger |
-| **P4 Frontend core** | Form + autocomplete, map with risk-colored routes and checkpoints, route cards, recommendation reason, popups, checkpoint table | A trip can be planned end to end in the browser |
-| **P5 Heatmap + slider** | Corridor heatmap, slider with play/pause, truck markers by hour | Smooth scrubbing on a ~1,000-mi trip (profiled) |
-| **P6 Hardening** | Loading/error/empty states, responsive layout, a11y pass, performance profiling, Playwright smoke | Budgets in §6.3 met |
-| **P7 Docs + walkthrough** | README (setup, env, architecture, assumptions), ADRs, `docs/WALKTHROUGH.md` with screenshots, demo script | Someone new can run it in under 10 minutes |
+| ✅ **P0 Foundations + API spike** | git repo, `docker compose up` (Postgres + Django + Vite), settings from env, lint/test tooling, pre-commit. Spike scripts check TomTom alternatives on long-haul pairs (e.g., Chicago→Denver) and Open-Meteo units. | Both apps boot. Spike findings recorded in `docs/adr/0001-providers.md`. |
+| ✅ **P1 Domain core (TDD)** | geo, sampling, risk classifier, load rules, scoring, recommendation | 100% branch coverage on `domain/`; boundary tables pass |
+| ✅ **P2 Adapters + cache** | TomTom geocoder/router, via-point fallback, Open-Meteo forecaster, `CachedForecaster` | Contract tests pass for real (fixtures) and fake adapters |
+| ✅ **P3 Use cases + API** | PlanTrip, BuildHeatmap, persistence, endpoints, OpenAPI, throttling, error mapping | API tests green; full plan works from Swagger |
+| ✅ **P4 Frontend core** | Form + autocomplete, map with risk-colored routes and checkpoints, route cards, recommendation reason, popups, checkpoint table | A trip can be planned end to end in the browser |
+| ✅ **P5 Heatmap + slider** | Corridor heatmap, slider with play/pause, truck markers by hour | Smooth scrubbing on a ~1,000-mi trip (profiled) |
+| ✅ **P6 Hardening** | Loading/error/empty states, responsive layout, a11y pass, performance profiling, Playwright smoke | Budgets in §6.3 met |
+| ✅ **P7 Docs + walkthrough** | README (setup, env, architecture, assumptions), ADRs, `docs/WALKTHROUGH.md` with screenshots, demo script | Someone new can run it in under 10 minutes |
 
 ---
 

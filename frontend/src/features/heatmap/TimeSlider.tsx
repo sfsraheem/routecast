@@ -48,7 +48,7 @@ export function TimeSlider({
   const pct = (h: number) => `${(Math.min(h, maxHour) / maxHour) * 100}%`
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white/95 p-3 shadow-lg backdrop-blur">
+    <div className="rounded-xl border border-slate-200 bg-white/95 p-2.5 shadow-lg backdrop-blur sm:p-3">
       <div className="flex items-center gap-3">
         <button
           type="button"
@@ -62,7 +62,9 @@ export function TimeSlider({
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-900" aria-live="polite">
             Forecast T+{hour} h
-            <span className="ml-2 font-normal text-slate-500">{formatDateTime(at)}</span>
+            <span className="block text-xs font-normal text-slate-500 sm:ml-2 sm:inline sm:text-sm">
+              {formatDateTime(at)}
+            </span>
           </p>
           <StatusLine status={status} summary={summary} />
         </div>
@@ -78,7 +80,7 @@ export function TimeSlider({
         </label>
       </div>
 
-      <div className="relative mt-2 pt-5 pb-5">
+      <div className="relative mt-1.5 pt-5 pb-5 sm:mt-2">
         <input
           type="range"
           min={0}

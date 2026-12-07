@@ -15,7 +15,8 @@
     "format:check": "prettier --check src",
     "gen:api": "cd ../backend && uv run python manage.py spectacular --file ../docs/openapi.yaml && cd ../frontend && npx -y openapi-typescript@7 ../docs/openapi.yaml -o src/api/schema.d.ts",
     "test:coverage": "vitest run --coverage",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "docs:screenshots": "node scripts/screenshots.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.6",

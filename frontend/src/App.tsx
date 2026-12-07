@@ -124,7 +124,7 @@ function MapPanel({
         </Suspense>
       </ErrorBoundary>
       {trip && forecast.timeline && (
-        <div className="absolute inset-x-2 bottom-8 md:right-auto md:bottom-9 md:left-3 md:w-[min(36rem,calc(100%-6rem))]">
+        <div className="absolute inset-x-2 bottom-10 md:right-auto md:bottom-9 md:left-3 md:w-[min(36rem,calc(100%-6rem))]">
           <TimeSlider
             tripId={trip.id}
             startIso={forecast.startIso}
