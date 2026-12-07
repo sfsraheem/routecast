@@ -24,7 +24,11 @@ export function PlanningProgress() {
         {elapsed}s · long-haul trips usually take 5–10 seconds.
       </p>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="h-36 animate-pulse rounded-xl bg-slate-200/70" aria-hidden />
+        <div
+          key={i}
+          className="h-36 motion-safe:animate-pulse rounded-xl bg-slate-200/70"
+          aria-hidden
+        />
       ))}
     </div>
   )

@@ -95,7 +95,7 @@ export function TimeSlider({
         />
         {/* Hour ticks */}
         <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 text-[10px] text-slate-400"
+          className="pointer-events-none absolute inset-x-0 bottom-0 text-[10px] text-slate-500"
           aria-hidden
         >
           {[0, 12, 24, 36, 48]
@@ -112,7 +112,7 @@ export function TimeSlider({
             <span
               key={group.routeIds.join('')}
               className={`absolute flex -translate-x-1/2 items-center gap-0.5 rounded px-1 text-[10px] leading-4 font-semibold text-white ${
-                group.includesRecommended ? 'bg-emerald-600' : 'bg-slate-700'
+                group.includesRecommended ? 'bg-emerald-700' : 'bg-slate-700'
               }`}
               style={{ left: pct(group.hour) }}
               title={`Arrival: Route ${group.routeIds.join(', Route ')}`}

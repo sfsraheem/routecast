@@ -27,7 +27,7 @@ export function RouteCard({ route, selected, onSelect }: Props) {
       <div className="flex items-start gap-3">
         <span
           className={`grid size-8 shrink-0 place-items-center rounded-lg text-sm font-bold ${
-            route.recommended ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-white'
+            route.recommended ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-white'
           }`}
           aria-hidden
         >
@@ -60,7 +60,7 @@ export function RouteCard({ route, selected, onSelect }: Props) {
             Recommended
           </span>
         ) : (
-          <span className="shrink-0 text-xs font-medium text-slate-400">#{route.rank}</span>
+          <span className="shrink-0 text-xs font-medium text-slate-500">#{route.rank}</span>
         )}
       </div>
 

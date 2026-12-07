@@ -17,7 +17,7 @@ interface RiskStyle {
 }
 
 export const RISK_STYLES: Record<RiskLevelOrUnknown, RiskStyle> = {
-  LOW: { label: 'Low', color: '#2e9e5b', text: '#ffffff' },
+  LOW: { label: 'Low', color: '#1e7f46', text: '#ffffff' },
   MODERATE: { label: 'Moderate', color: '#e0b100', text: '#1f2937' },
   HIGH: { label: 'High', color: '#ef7d22', text: '#1f2937' },
   SEVERE: { label: 'Severe', color: '#d7263d', text: '#ffffff' },

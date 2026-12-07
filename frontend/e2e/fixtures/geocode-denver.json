@@ -1,0 +1,10 @@
+{
+  "results": [
+    { "label": "Denver, CO", "lat": 39.738453, "lng": -104.984853 },
+    { "label": "Denver, NC", "lat": 35.531952, "lng": -81.030357 },
+    { "label": "Denver, MI", "lat": 43.597543, "lng": -85.979732 },
+    { "label": "Denver, NY", "lat": 42.252759, "lng": -74.531497 },
+    { "label": "Denver, IL", "lat": 38.840102, "lng": -88.244274 },
+    { "label": "Denver, PA", "lat": 40.234416, "lng": -76.139399 }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "results": [
+    { "label": "Salt Lake City, UT", "lat": 40.758478, "lng": -111.888142 },
+    { "label": "South Salt Lake, UT", "lat": 40.717844, "lng": -111.882619 },
+    { "label": "North Salt Lake, UT", "lat": 40.841841, "lng": -111.9102 },
+    {
+      "label": "Salt Lake Lds Temple, 50 West North Temple, Salt Lake City, UT 84150",
+      "lat": 40.770369,
+      "lng": -111.89157
+    },
+    {
+      "label": "Salt Lake, Gravel Pit Road, Chauvin AB T0B 0V0",
+      "lat": 52.65653,
+      "lng": -110.02055
+    },
+    {
+      "label": "Mirador Salt Lake, Ensign Peak Trailhead, Salt Lake City, UT 84103",
+      "lat": 40.792073,
+      "lng": -111.888313
+    }
+  ]
+}

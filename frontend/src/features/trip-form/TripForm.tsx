@@ -111,7 +111,7 @@ export function TripForm({ initialValues, pending, serverErrors, onSubmit }: Pro
               aria-describedby={shown.load_weight_lb ? 'load-error' : undefined}
               className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-8 pl-2.5 text-sm shadow-xs outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
             />
-            <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-slate-400">
+            <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-slate-500">
               lb
             </span>
           </div>

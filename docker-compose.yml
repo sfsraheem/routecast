@@ -26,6 +26,8 @@ services:
     environment:
       DATABASE_URL: postgres://routecast:routecast@db:5432/routecast
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
+      # This local stack has no TLS; real deployments keep the HTTPS redirect on.
+      DJANGO_SECURE_SSL_REDIRECT: "false"
     ports:
       - "8000:8000"
     depends_on:

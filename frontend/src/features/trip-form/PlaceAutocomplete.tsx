@@ -92,7 +92,7 @@ export function PlaceAutocomplete({ label, value, onChange, placeholder, error }
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKeyDown}
-          className={`w-full rounded-lg border bg-white py-2 pr-8 pl-8 text-sm shadow-xs outline-none placeholder:text-slate-400 focus:ring-2 ${
+          className={`w-full rounded-lg border bg-white py-2 pr-8 pl-8 text-sm shadow-xs outline-none placeholder:text-slate-500 focus:ring-2 ${
             error
               ? 'border-red-400 focus:ring-red-200'
               : 'border-slate-300 focus:border-blue-500 focus:ring-blue-100'
