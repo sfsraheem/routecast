@@ -63,7 +63,7 @@ use only generally available features.
 ## 4. Create the web project
 1. If Vercel gave the API a different domain, edit **one line** in `frontend/vercel.json`, then commit and push:
    ```json
-   "destination": "https://<your-api-domain>/api/:path*"
+   "destination": "https://<your-api-domain>/api/$1"
    ```
 2. **Add New… → Project**, import the same repository again.
 3. **Project Name:** `routecast-web`. **Root Directory:** `frontend`. The framework should show **Vite**.
@@ -92,6 +92,7 @@ migrations before it starts serving traffic.
 | API build fails: *DATABASE_URL is not set* | Neon isn't connected to this environment | Step 2, connected to all environments; then redeploy |
 | `400 Bad Request` from the API | The request's host isn't allowed | Any `*.vercel.app` domain is allowed automatically on Vercel (`VERCEL=1`). For a custom domain, add `DJANGO_ALLOWED_HOSTS=your.domain` |
 | Web app shows *"Cannot reach the Routecast server"* or 404s on `/api/…` | `frontend/vercel.json` points at the wrong API domain | Step 4.1 |
+| `/api/…/` returns the app's HTML instead of JSON | The rewrite source must match trailing slashes: Vercel's `/api/:path*` does not match `/api/health/` | Keep the regex form `"source": "/api/(.*)"` → `".../api/$1"` |
 | Planning returns *"TomTom rejected the API key"* | `TOMTOM_API_KEY` is missing or wrong | Set it on **routecast-api**, then redeploy (env changes need a redeploy) |
 | *"A data provider is temporarily unavailable"* mentioning Open-Meteo | Open-Meteo rate-limits by IP, and Vercel's outbound IPs are shared | Wait a minute and retry; forecasts are cached for an hour |
 | Login page instead of the app on a *preview* URL | Vercel Deployment Protection covers previews | Use the production URL, or relax protection in Project Settings |
