@@ -368,7 +368,19 @@ frontend/src/
 - **Autocomplete** follows the WAI-ARIA combobox pattern (arrow keys, Enter, Escape). It searches only settled input (250 ms debounce) and never for a place already chosen.
 - **Ranking explanation, improved after live testing:** a Denver → Salt Lake City plan recommended B ("equal risk to C, 1 h faster"), but the reason never said why the fastest route, A, lost. Whenever the recommendation is not the fastest route, the reason now names the fastest route and its weather drawback. Example: *"Same weather risk as Route C and 1 h 1 min faster; Route A is 36 min faster but has higher average risk (0.28 vs 0.00)."*
 
-### 6.5 Accessibility
+### 6.5 Heatmap and time slider, as built in Phase 5
+- **Rendering.** The API's columnar grid becomes one GeoJSON source whose points carry all 49 hourly scores (`h0…h48`). The source is built once per trip.
+  - It is drawn as blurred circles coloured by **exactly the legend's risk classes**. A kernel-density heatmap would blend levels into colours that mean nothing.
+  - Low is nearly transparent so hazards stand out, and unknown hours are not drawn.
+  - The circle radius follows zoom with base-2 exponential interpolation, so neighbouring grid points keep overlapping at every zoom.
+- **Scrubbing only changes paint expressions.** The data is never re-uploaded. The slider state lives in a `MapPanel` component, so moving it re-renders the map and slider but never the sidebar.
+  - Measured over 144 frames: p95 **15.2 ms**, max 20.5 ms, within the 16.7 ms budget for 60 fps.
+  - With the state at app level it was p95 32.3 ms, which is why it moved.
+- **Trucks:** each route's truck is placed at departure + T by binary search on the per-vertex `elapsed_s`. Markers dim once a truck has arrived. Arrival flags on the slider merge when they would overlap ("A·B·C").
+- **Playback:** play/pause, one hour per 650 ms, stops at T+48 h, and Play at the end restarts from 0. The slider is a native range input, so keyboard and screen readers work. `aria-valuetext` reads the clock time.
+- **Live example (Denver → Salt Lake City):** at T+6 h Severe and No-Travel cells build around Laramie and Cheyenne, but Route A's trucks pass them earlier. That is why its checkpoints, rated at their ETAs, are only Moderate. Being able to see this distinction is the point of the time slider.
+
+### 6.6 Accessibility
 Risk is never shown by color alone: there's always a text label or icon. The slider and route cards work from the keyboard, popups are reachable by focus, and color contrast meets WCAG AA.
 
 ---

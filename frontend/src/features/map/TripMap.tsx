@@ -22,9 +22,11 @@ import {
   checkpointPoints,
   type CheckpointProps,
   type RouteGeometry,
+  type TruckProps,
   riskSegments,
   routeLabels,
 } from '../../lib/geo'
+import { heatmapColor, heatmapOpacity, type HeatmapProps, heatmapRadius } from '../../lib/heatmap'
 import { RISK_COLOR_EXPRESSION } from '../../lib/risk'
 import type { TripSelection } from '../../store/selection'
 import { CheckpointDetails } from '../routes/CheckpointDetails'
@@ -35,13 +37,22 @@ const CONTINENTAL_US = { longitude: -96, latitude: 39, zoom: 3.4 }
 const EMPTY: FeatureCollection<Point, CheckpointProps> = { type: 'FeatureCollection', features: [] }
 const INTERACTIVE_LAYERS = ['checkpoints', 'route-labels', 'route-hit']
 
+export interface HeatmapOverlay {
+  data: FeatureCollection<Point, HeatmapProps>
+  spacingDeg: number
+  hour: number
+  visible: boolean
+}
+
 interface Props {
   trip: Trip | null
   geometries: RouteGeometry[]
   selection: TripSelection | null
+  heatmap: HeatmapOverlay | null
+  trucks: FeatureCollection<Point, TruckProps> | null
 }
 
-export default function TripMap({ trip, geometries, selection }: Props) {
+export default function TripMap({ trip, geometries, selection, heatmap, trucks }: Props) {
   const mapRef = useRef<MapRef>(null)
   const [loaded, setLoaded] = useState(false)
   const [hovering, setHovering] = useState(false)
@@ -111,7 +122,7 @@ export default function TripMap({ trip, geometries, selection }: Props) {
       style={{ position: 'absolute', inset: 0 }}
     >
       <NavigationControl position="top-right" showCompass={false} />
-      <ScaleControl position="bottom-right" unit="imperial" />
+      <ScaleControl position="top-right" unit="imperial" />
 
       <Source id="segments" type="geojson" data={segments}>
         {/* Unselected routes underneath, thinner and faded. */}
@@ -148,6 +159,27 @@ export default function TripMap({ trip, geometries, selection }: Props) {
         <Layer id="route-hit" type="line" paint={{ 'line-width': 18, 'line-opacity': 0 }} />
       </Source>
 
+      {heatmap && (
+        <Source id="heatmap" type="geojson" data={heatmap.data}>
+          {/* Declared after the routes (so its anchor exists) but drawn beneath them.
+              Only the paint expressions change as the slider moves. */}
+          <Layer
+            id="heatmap"
+            type="circle"
+            beforeId="route-casing-dim"
+            layout={{ visibility: heatmap.visible ? 'visible' : 'none' }}
+            paint={{
+              'circle-radius': heatmapRadius(heatmap.spacingDeg),
+              'circle-color': heatmapColor(heatmap.hour),
+              'circle-opacity': heatmapOpacity(heatmap.hour),
+              'circle-blur': 1,
+              'circle-opacity-transition': { duration: 250 },
+              'circle-color-transition': { duration: 250 },
+            }}
+          />
+        </Source>
+      )}
+
       <Source id="checkpoints" type="geojson" data={checkpoints}>
         <Layer
           id="checkpoints"
@@ -165,6 +197,34 @@ export default function TripMap({ trip, geometries, selection }: Props) {
           }}
         />
       </Source>
+
+      {trucks && (
+        <Source id="trucks" type="geojson" data={trucks}>
+          <Layer
+            id="trucks"
+            type="circle"
+            paint={{
+              'circle-radius': 11,
+              'circle-color': '#f59e0b',
+              'circle-stroke-color': '#0f172a',
+              'circle-stroke-width': ['case', isSelected, 3, 1.5],
+              'circle-opacity': ['match', ['get', 'status'], 'arrived', 0.55, 1],
+            }}
+          />
+          <Layer
+            id="truck-labels"
+            type="symbol"
+            layout={{
+              'text-field': ['get', 'routeId'],
+              'text-font': ['Noto Sans Bold'],
+              'text-size': 12,
+              'text-allow-overlap': true,
+              'icon-allow-overlap': true,
+            }}
+            paint={{ 'text-color': '#0f172a' }}
+          />
+        </Source>
+      )}
 
       <Source id="route-labels" type="geojson" data={labels}>
         <Layer

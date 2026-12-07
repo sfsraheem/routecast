@@ -6,9 +6,10 @@ weather the truck will meet at each checkpoint *when it gets there*, classifies 
 risk (wind, rain, snow, adjusted for load), and recommends the safest route,
 breaking ties by travel time.
 
-> Status: Phase 4 of 7 complete — the app is usable end to end: plan a trip, compare three
-> risk-coloured routes on the map, inspect every checkpoint, share the trip by URL. The
-> 0-48 h heatmap and time slider arrive in Phase 5. See [docs/PLAN.md](docs/PLAN.md).
+> Status: Phase 5 of 7 complete — every requirement in the brief is implemented: three
+> risk-scored routes with checkpoints and ETAs on the map, a recommendation with its
+> reasons, and a 0-48 h corridor weather heatmap with a time slider and truck positions.
+> Phases 6-7 are hardening and documentation. See [docs/PLAN.md](docs/PLAN.md).
 
 Live-API smoke tests are excluded by default; run them with `uv run pytest -m live`
 (needs `TOMTOM_API_KEY` and network).
