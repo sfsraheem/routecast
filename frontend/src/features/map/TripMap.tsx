@@ -27,6 +27,7 @@ import {
   routeLabels,
 } from '../../lib/geo'
 import { heatmapColor, heatmapOpacity, type HeatmapProps, heatmapRadius } from '../../lib/heatmap'
+import { usePrefersReducedMotion } from '../../lib/hooks'
 import { RISK_COLOR_EXPRESSION } from '../../lib/risk'
 import type { TripSelection } from '../../store/selection'
 import { CheckpointDetails } from '../routes/CheckpointDetails'
@@ -56,6 +57,7 @@ export default function TripMap({ trip, geometries, selection, heatmap, trucks }
   const mapRef = useRef<MapRef>(null)
   const [loaded, setLoaded] = useState(false)
   const [hovering, setHovering] = useState(false)
+  const reducedMotion = usePrefersReducedMotion()
 
   const segments = useMemo(() => riskSegments(geometries), [geometries])
   const labels = useMemo(() => routeLabels(geometries), [geometries])
@@ -71,7 +73,9 @@ export default function TripMap({ trip, geometries, selection, heatmap, trucks }
 
   // Frame each newly opened trip.
   useEffect(() => {
-    if (loaded && bounds) fitTo(mapRef.current, bounds)
+    if (loaded && bounds) fitTo(mapRef.current, bounds, reducedMotion ? 0 : 900)
+    // Re-frame for a new trip only, not when the motion preference changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, bounds])
 
   // Fly to a checkpoint picked from the table.
@@ -82,7 +86,7 @@ export default function TripMap({ trip, geometries, selection, heatmap, trucks }
     map?.easeTo({
       center: [selectedCheckpoint.lng, selectedCheckpoint.lat],
       zoom: Math.max(map.getZoom(), 7),
-      duration: 700,
+      duration: reducedMotion ? 0 : 700,
     })
     // Only the token should trigger a flight, not every selection change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,8 +177,8 @@ export default function TripMap({ trip, geometries, selection, heatmap, trucks }
               'circle-color': heatmapColor(heatmap.hour),
               'circle-opacity': heatmapOpacity(heatmap.hour),
               'circle-blur': 1,
-              'circle-opacity-transition': { duration: 250 },
-              'circle-color-transition': { duration: 250 },
+              'circle-opacity-transition': { duration: reducedMotion ? 0 : 250 },
+              'circle-color-transition': { duration: reducedMotion ? 0 : 250 },
             }}
           />
         </Source>
@@ -285,8 +289,9 @@ function Endpoint({
     <Marker longitude={lng} latitude={lat} anchor="center">
       <span
         className={`block size-4 rounded-full border-[3px] border-white shadow-md ${
-          kind === 'origin' ? 'bg-emerald-600' : 'bg-slate-900'
+          kind === 'origin' ? 'bg-emerald-700' : 'bg-slate-900'
         }`}
+        role="img"
         title={kind === 'origin' ? 'Start' : 'Destination'}
         aria-label={kind === 'origin' ? 'Start' : 'Destination'}
       />
@@ -294,8 +299,8 @@ function Endpoint({
   )
 }
 
-function fitTo(map: MapRef | null, bounds: Bounds) {
+function fitTo(map: MapRef | null, bounds: Bounds, duration: number) {
   if (!map) return
   const narrow = map.getContainer().clientWidth < 640
-  map.fitBounds(bounds, { padding: narrow ? 32 : 72, duration: 900, maxZoom: 10 })
+  map.fitBounds(bounds, { padding: narrow ? 32 : 72, duration, maxZoom: 10 })
 }

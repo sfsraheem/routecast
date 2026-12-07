@@ -66,7 +66,7 @@ export function CheckpointDetails({
           <span>Load rule: {checkpoint.load_rule.description}</span>
         </p>
       )}
-      <p className="text-[10px] text-slate-400">
+      <p className="text-[10px] text-slate-500">
         Covers miles {Math.round(checkpoint.covers_from_mi)}–{Math.round(checkpoint.covers_to_mi)}{' '}
         of the route
       </p>

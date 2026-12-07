@@ -1,5 +1,7 @@
 # Routecast
 
+[![CI](https://github.com/sfsraheem/routecast/actions/workflows/ci.yml/badge.svg)](https://github.com/sfsraheem/routecast/actions/workflows/ci.yml)
+
 Weather-aware route recommendations for truck drivers. Enter an origin, destination,
 departure time and load weight; Routecast fetches three route options, forecasts the
 weather the truck will meet at each checkpoint *when it gets there*, classifies the
@@ -9,7 +11,8 @@ breaking ties by travel time.
 > Status: Phase 5 of 7 complete — every requirement in the brief is implemented: three
 > risk-scored routes with checkpoints and ETAs on the map, a recommendation with its
 > reasons, and a 0-48 h corridor weather heatmap with a time slider and truck positions.
-> Phases 6-7 are hardening and documentation. See [docs/PLAN.md](docs/PLAN.md).
+> Phase 6 (hardening) adds end-to-end and accessibility tests, CI, production security
+> settings and cache maintenance. Phase 7 is the walkthrough. See [docs/PLAN.md](docs/PLAN.md).
 
 Live-API smoke tests are excluded by default; run them with `uv run pytest -m live`
 (needs `TOMTOM_API_KEY` and network).
@@ -66,9 +69,24 @@ uv run python manage.py spectacular --validate --fail-on-warn --file /dev/null
 cd frontend
 npm run lint && npm run typecheck && npm run format:check && npm run test:coverage
 
+npm run e2e              # Playwright: desktop + mobile, axe WCAG 2.1 AA scans (mocked API)
+
 # after changing the API: regenerate docs/openapi.yaml and the frontend's types
 npm run gen:api
 ```
+
+CI (`.github/workflows/ci.yml`) runs all of the above on every pull request, plus
+`makemigrations --check`, OpenAPI validation and drift detection against
+`docs/openapi.yaml`, Django's `check --deploy` with production settings, and a 100%
+backend branch-coverage gate.
+
+## Operating it
+- **Cache maintenance:** `uv run python manage.py purge_caches [--dry-run]` deletes stale
+  forecast and geocode rows. Run it daily from cron; trips are snapshots and are kept.
+- **Production:** set `DJANGO_DEBUG=false`, a real `DJANGO_SECRET_KEY` and
+  `DJANGO_ALLOWED_HOSTS`, and serve behind a TLS-terminating proxy that sends
+  `X-Forwarded-Proto`. HTTPS redirect and HSTS switch on automatically; see
+  `backend/.env.example` for overrides.
 
 ## Architecture in one paragraph
 The backend is hexagonal: `routecast/domain` is pure Python (no Django, no HTTP) and

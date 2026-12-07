@@ -33,7 +33,7 @@ package = false
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-DJANGO_SETTINGS_MODULE = "config.settings"
+DJANGO_SETTINGS_MODULE = "config.test_settings"
 testpaths = ["routecast/tests"]
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers -m 'not live'"

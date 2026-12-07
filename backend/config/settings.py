@@ -36,6 +36,10 @@ MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.gzip.GZipMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # The API is cookie-less (no sessions or auth), so CSRF and framing protection
+    # are defence in depth here, e.g. for the browsable docs.
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -64,6 +68,22 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# ---------------------------------------------------------------- HTTPS / headers
+# Secure by default whenever DEBUG is off; each switch can be overridden by env,
+# e.g. DJANGO_SECURE_SSL_REDIRECT=false for a local stack without TLS.
+SECURE_SSL_REDIRECT = env.bool("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
+SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]  # load-balancer probes over plain HTTP
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # TLS ends at the proxy
+SECURE_HSTS_SECONDS = env.int("DJANGO_HSTS_SECONDS", default=0 if DEBUG else 2_592_000)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool("DJANGO_HSTS_INCLUDE_SUBDOMAINS", default=False)
+SECURE_HSTS_PRELOAD = env.bool("DJANGO_HSTS_PRELOAD", default=False)
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
+X_FRAME_OPTIONS = "DENY"
+# Subdomain coverage and browser preloading are commitments for the whole domain
+# (preload is very hard to undo), so they are opt-in via the env vars above
+# rather than defaults; silence only those two deploy warnings.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 # ---------------------------------------------------------------- CORS
 CORS_ALLOWED_ORIGINS: list[str] = env.list(

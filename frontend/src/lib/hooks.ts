@@ -52,3 +52,20 @@ export function useElapsedSeconds(active: boolean): number {
   }, [active])
   return elapsed
 }
+
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)'
+
+/** Whether the viewer asked the OS to minimise animation. */
+export function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(
+    () => typeof window.matchMedia === 'function' && window.matchMedia(REDUCED_MOTION).matches,
+  )
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const query = window.matchMedia(REDUCED_MOTION)
+    const onChange = () => setReduced(query.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+  return reduced
+}

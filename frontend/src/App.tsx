@@ -4,6 +4,7 @@ import { lazy, Suspense, useMemo } from 'react'
 import { ApiError } from './api/client'
 import { usePlanTrip, useTrip } from './api/queries'
 import type { Trip, TripCreate } from './api/types'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { RiskLegend } from './components/RiskLegend'
 import { TimeSlider } from './features/heatmap/TimeSlider'
 import { useForecastTimeline } from './features/heatmap/useForecastTimeline'
@@ -48,7 +49,7 @@ export default function App() {
           </span>
           <div>
             <h1 className="text-base leading-tight font-semibold tracking-tight">Routecast</h1>
-            <p className="text-[11px] leading-tight text-slate-400">Weather-aware truck routing</p>
+            <p className="text-[11px] leading-tight text-slate-300">Weather-aware truck routing</p>
           </div>
         </div>
         <a
@@ -109,15 +110,19 @@ function MapPanel({
   const forecast = useForecastTimeline(trip, geometries)
   return (
     <>
-      <Suspense fallback={<div className="absolute inset-0 animate-pulse bg-slate-200" />}>
-        <TripMap
-          trip={trip}
-          geometries={geometries}
-          selection={selection}
-          heatmap={forecast.overlay}
-          trucks={forecast.trucks}
-        />
-      </Suspense>
+      <ErrorBoundary fallback={() => <MapUnavailable />}>
+        <Suspense
+          fallback={<div className="absolute inset-0 bg-slate-200 motion-safe:animate-pulse" />}
+        >
+          <TripMap
+            trip={trip}
+            geometries={geometries}
+            selection={selection}
+            heatmap={forecast.overlay}
+            trucks={forecast.trucks}
+          />
+        </Suspense>
+      </ErrorBoundary>
       {trip && forecast.timeline && (
         <div className="absolute inset-x-2 bottom-8 md:right-auto md:bottom-9 md:left-3 md:w-[min(36rem,calc(100%-6rem))]">
           <TimeSlider
@@ -132,6 +137,23 @@ function MapPanel({
         </div>
       )}
     </>
+  )
+}
+
+function MapUnavailable() {
+  return (
+    <div
+      role="alert"
+      className="absolute inset-0 grid place-items-center bg-slate-100 p-6 text-center text-sm text-slate-600"
+    >
+      <div className="max-w-sm space-y-1">
+        <p className="font-semibold text-slate-800">The map couldn&apos;t load</p>
+        <p>
+          Your browser may have WebGL disabled. Routes, risk and every checkpoint are still listed
+          in the panel.
+        </p>
+      </div>
+    </div>
   )
 }
 

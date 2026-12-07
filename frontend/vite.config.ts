@@ -16,6 +16,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'], // e2e/*.spec.ts belong to Playwright
     // Deterministic times in formatted output, whatever machine runs the tests.
     env: { TZ: 'UTC' },
     setupFiles: ['./src/test/setup.ts'],

@@ -380,7 +380,21 @@ frontend/src/
 - **Playback:** play/pause, one hour per 650 ms, stops at T+48 h, and Play at the end restarts from 0. The slider is a native range input, so keyboard and screen readers work. `aria-valuetext` reads the clock time.
 - **Live example (Denver → Salt Lake City):** at T+6 h Severe and No-Travel cells build around Laramie and Cheyenne, but Route A's trucks pass them earlier. That is why its checkpoints, rated at their ETAs, are only Moderate. Being able to see this distinction is the point of the time slider.
 
-### 6.6 Accessibility
+### 6.6 Hardening, as built in Phase 6
+- **End-to-end tests:** Playwright runs 6 scenarios on desktop and mobile (Pixel 7), 12 runs in total. The scenarios are: empty state; plan → cards → table → popup → route switch → scrub → play; share link; provider outage with retry; validation; and "the page never scrolls". Both `/api` and the basemap are mocked from recorded responses, so runs are deterministic and offline. Every run also fails on any browser console error.
+- **Accessibility:** axe scans for WCAG 2.1 AA. They found and fixed three issues:
+  - The Low badge's white text was 3.41:1 on `#2e9e5b`. The Low colour is now `#1e7f46` (5.02:1) everywhere, map included.
+  - The emerald badges and grey helper text were also under 4.5:1.
+  - `aria-label` was used on plain spans; the map endpoint markers now have `role="img"`.
+- **Resilience:**
+  - An error boundary around the map shows a clear message if WebGL is unavailable, and the sidebar keeps working.
+  - A last-resort boundary covers the whole app.
+  - `prefers-reduced-motion` turns off map flights and heatmap fades, and skeletons animate only `motion-safe`.
+- **Production settings:** clickjacking and CSRF middleware are on. When `DEBUG` is off, HTTPS redirect, HSTS (30 days), `X-Forwarded-Proto` trust and secure cookies apply automatically, with `/api/health/` exempt from the redirect. HSTS for subdomains and preload are opt-in because they are domain-wide commitments.
+- **Operations:** `manage.py purge_caches [--dry-run]` deletes cache rows past their TTL.
+- **CI:** GitHub Actions runs three jobs (backend, frontend, e2e) covering every check above.
+
+### 6.7 Accessibility
 Risk is never shown by color alone: there's always a text label or icon. The slider and route cards work from the keyboard, popups are reachable by focus, and color contrast meets WCAG AA.
 
 ---
