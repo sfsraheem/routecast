@@ -124,17 +124,42 @@ def _why_best(ordered: Sequence[RouteCandidate]) -> str:
                 f"{_fmt_avg(b.avg_risk)} vs {_fmt_avg(r.avg_risk)} on {runner.label}"
             )
         case Criterion.DURATION:
-            return f"Equal weather risk; fastest by {format_duration(r.duration_s - b.duration_s)}."
+            reason = (
+                f"Same weather risk as {runner.label} and "
+                f"{format_duration(r.duration_s - b.duration_s)} faster"
+            )
         case _:
             return f"Tied with {runner.label} on weather risk and travel time."
 
+    # Always account for the fastest route: a driver will ask "why not the quick one?"
     fastest = min(ordered, key=lambda c: c.metrics.duration_s)
     delay = b.duration_s - fastest.metrics.duration_s
-    if delay >= _NOTABLE_DELAY_S:
-        reason += f"; adds {format_duration(delay)} vs the fastest ({fastest.label})"
+    if delay < _NOTABLE_DELAY_S:
+        if _first_difference(b, r) is not Criterion.DURATION:
+            reason += "; also the fastest route"
+    elif fastest is runner:
+        reason += f"; {fastest.label} is {format_duration(delay)} faster"
     else:
-        reason += "; also the fastest route"
+        reason += (
+            f"; {fastest.label} is {format_duration(delay)} faster but "
+            f"{_drawback(fastest.metrics, b)}"
+        )
     return reason + "."
+
+
+def _drawback(route: RouteMetrics, best: RouteMetrics) -> str:
+    """Why ``route`` ranks below ``best`` on weather, as a lowercase phrase."""
+    match _first_difference(route, best):
+        case Criterion.NO_TRAVEL:
+            return f"crosses {format_miles(route.no_travel_mi)} of No-Travel conditions"
+        case Criterion.SEVERE:
+            return f"has {format_miles(route.severe_mi)} of severe weather"
+        case Criterion.HIGH:
+            return f"has {format_miles(route.high_mi)} of high-risk weather"
+        case _:
+            return (
+                f"has higher average risk ({_fmt_avg(route.avg_risk)} vs {_fmt_avg(best.avg_risk)})"
+            )
 
 
 def _why_not(route: RouteCandidate, best: RouteCandidate) -> str:

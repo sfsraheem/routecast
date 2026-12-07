@@ -86,7 +86,8 @@ def test_recommends_the_safest_route_and_explains_why():
     assert snowy.metrics.no_travel_mi == 0
     assert windy.metrics.no_travel_mi > 0  # 50 mph wind + 35,000 lb load
     assert best.reason.startswith("Fewest severe miles: 0 mi vs")
-    assert "vs the fastest (Route A)" in best.reason
+    assert "Route A is" in best.reason  # the fastest route's trade-off is spelled out
+    assert best.reason.endswith("faster.")
     assert windy.reason.startswith("Crosses")
     assert plan.warnings == ()
     assert repository.get(TRIP_ID) is plan

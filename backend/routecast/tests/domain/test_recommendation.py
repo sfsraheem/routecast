@@ -106,7 +106,7 @@ def test_empty_input_rejected():
 def test_reason_for_severe_decision_mentions_time_tradeoff():
     result = recommend([cand("A", severe=75, hours=10), cand("B", severe=0, hours=10.4)])
     assert result.recommended.reason == (
-        "Fewest severe miles: 0 mi vs 75 mi on Route A; adds 24 min vs the fastest (Route A)."
+        "Fewest severe miles: 0 mi vs 75 mi on Route A; Route A is 24 min faster."
     )
     assert result.routes[1].reason == "75 mi of severe weather vs 0 mi on Route B."
 
@@ -136,8 +136,39 @@ def test_reason_for_average_risk_decision():
 
 def test_reason_for_time_decision():
     result = recommend([cand("A", hours=11.5), cand("B", hours=10)])
-    assert result.recommended.reason == "Equal weather risk; fastest by 1 h 30 min."
+    assert result.recommended.reason == "Same weather risk as Route A and 1 h 30 min faster."
     assert result.routes[1].reason == "Same weather risk as Route B but 1 h 30 min slower."
+
+
+def test_reason_explains_why_the_fastest_route_lost_even_when_it_is_not_the_runner_up():
+    # Seen live (Denver -> Salt Lake City): B and C tie on risk, B is quicker than C,
+    # but A is the fastest of all and was ranked last for a little Moderate wind.
+    result = recommend([cand("A", avg=0.06, hours=7.0), cand("B", hours=8.0), cand("C", hours=9.0)])
+    assert [r.route_id for r in result.routes] == ["B", "C", "A"]
+    assert result.recommended.reason == (
+        "Same weather risk as Route C and 1 h faster; "
+        "Route A is 1 h faster but has higher average risk (0.06 vs 0.00)."
+    )
+
+
+@pytest.mark.parametrize(
+    ("fastest", "drawback"),
+    [
+        ({"no_travel": 4, "severe": 4}, "crosses 4.0 mi of No-Travel conditions"),
+        ({"severe": 30}, "has 30 mi of severe weather"),
+        ({"high": 12}, "has 12 mi of high-risk weather"),
+    ],
+)
+def test_fastest_route_drawbacks(fastest, drawback):
+    result = recommend(
+        [
+            cand("A", hours=7.0, **fastest),
+            cand("B", hours=8.0, avg=0.5),
+            cand("C", hours=9.0, avg=0.6),
+        ]
+    )
+    assert result.recommended.route_id == "B"
+    assert result.recommended.reason.endswith(f"Route A is 1 h faster but {drawback}.")
 
 
 def test_reason_for_full_tie_and_single_route():

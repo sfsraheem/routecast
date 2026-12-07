@@ -1,33 +1,136 @@
-import Map from 'react-map-gl/maplibre'
+import { CloudSun, ExternalLink } from 'lucide-react'
+import { lazy, Suspense, useMemo } from 'react'
 
-import { RISK_LEVELS, RISK_STYLES } from './lib/risk'
+import { ApiError } from './api/client'
+import { usePlanTrip, useTrip } from './api/queries'
+import type { Trip, TripCreate } from './api/types'
+import { RiskLegend } from './components/RiskLegend'
+import { EmptyState, ErrorPanel, PlanningProgress } from './features/routes/StatusPanels'
+import { TripResults } from './features/routes/TripResults'
+import { TripForm } from './features/trip-form/TripForm'
+import {
+  defaultFormValues,
+  serverFieldErrors,
+  type TripFormValues,
+} from './features/trip-form/validation'
+import { toLocalInputValue } from './lib/format'
+import { cumulativeMiles, type RouteGeometry } from './lib/geo'
+import { useTripIdParam } from './lib/hooks'
+import { decodePolyline } from './lib/polyline'
+import { type TripSelection, useTripSelection } from './store/selection'
 
-// Free vector basemap, no API key (docs/PLAN.md D4).
-const BASEMAP_STYLE = 'https://tiles.openfreemap.org/styles/positron'
-const CONTINENTAL_US = { longitude: -96, latitude: 39, zoom: 3.6 }
+// The map (MapLibre, ~1 MB) loads in its own chunk so the form is usable immediately.
+const TripMap = lazy(() => import('./features/map/TripMap'))
 
-// Phase 0 shell: proves the map stack renders. Real panels arrive in Phase 4.
 export default function App() {
+  const [tripId, setTripId] = useTripIdParam()
+  const tripQuery = useTrip(tripId)
+  const plan = usePlanTrip()
+  const trip = plan.isPending ? null : (tripQuery.data ?? null)
+
+  const geometries = useMemo(() => (trip ? decodeRoutes(trip) : []), [trip])
+  const selection = useTripSelection(trip)
+
+  const submit = (body: TripCreate) => {
+    plan.mutate(body, { onSuccess: (created) => setTripId(created.id) })
+  }
+  const serverErrors =
+    plan.error instanceof ApiError ? serverFieldErrors(plan.error.fieldErrors) : {}
+
   return (
-    <div className="flex h-full flex-col bg-slate-50 text-slate-900">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3">
-        <h1 className="text-lg font-semibold tracking-tight">Routecast</h1>
-        <ul className="flex gap-3 text-xs" aria-label="Risk legend">
-          {RISK_LEVELS.map((level) => (
-            <li key={level} className="flex items-center gap-1">
-              <span
-                className="inline-block size-3 rounded-sm"
-                style={{ backgroundColor: RISK_STYLES[level].color }}
-                aria-hidden
-              />
-              {RISK_STYLES[level].label}
-            </li>
-          ))}
-        </ul>
+    <div className="flex h-full flex-col bg-slate-100 text-slate-900">
+      <header className="flex items-center justify-between gap-4 border-b border-slate-800 bg-slate-900 px-4 py-2.5 text-white">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-8 place-items-center rounded-lg bg-blue-600">
+            <CloudSun className="size-5" aria-hidden />
+          </span>
+          <div>
+            <h1 className="text-base leading-tight font-semibold tracking-tight">Routecast</h1>
+            <p className="text-[11px] leading-tight text-slate-400">Weather-aware truck routing</p>
+          </div>
+        </div>
+        <a
+          href="/api/docs/"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-xs text-slate-300 hover:text-white"
+        >
+          API docs <ExternalLink className="size-3" aria-hidden />
+        </a>
       </header>
-      <main className="relative flex-1">
-        <Map initialViewState={CONTINENTAL_US} mapStyle={BASEMAP_STYLE} />
-      </main>
+
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <aside className="relative order-2 min-h-0 flex-1 overflow-y-auto border-slate-200 bg-white md:order-1 md:w-[420px] md:flex-none md:border-r">
+          <div className="space-y-5 p-4">
+            <TripForm
+              key={trip?.id ?? 'new'}
+              initialValues={trip ? formValuesFrom(trip) : defaultFormValues()}
+              pending={plan.isPending}
+              serverErrors={serverErrors}
+              onSubmit={submit}
+            />
+            <Results
+              trip={trip}
+              selection={selection}
+              planning={plan.isPending}
+              error={plan.error ?? (tripId && tripQuery.isError ? tripQuery.error : null)}
+              loadingTrip={tripId !== null && tripQuery.isPending}
+              onRetry={() => plan.variables && submit(plan.variables)}
+            />
+          </div>
+        </aside>
+
+        <main className="relative order-1 h-[52vh] shrink-0 md:order-2 md:h-auto md:flex-1">
+          <Suspense fallback={<div className="absolute inset-0 animate-pulse bg-slate-200" />}>
+            <TripMap trip={trip} geometries={geometries} selection={selection} />
+          </Suspense>
+          <div className="pointer-events-none absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded-lg bg-white/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
+            <RiskLegend />
+          </div>
+        </main>
+      </div>
     </div>
   )
+}
+
+function Results({
+  trip,
+  selection,
+  planning,
+  error,
+  loadingTrip,
+  onRetry,
+}: {
+  trip: Trip | null
+  selection: TripSelection | null
+  planning: boolean
+  error: unknown
+  loadingTrip: boolean
+  onRetry: () => void
+}) {
+  if (planning) return <PlanningProgress />
+  if (error) return <ErrorPanel error={error} onRetry={onRetry} />
+  if (trip && selection) return <TripResults trip={trip} selection={selection} />
+  if (loadingTrip) return <PlanningProgress />
+  return <EmptyState />
+}
+
+function decodeRoutes(trip: Trip): RouteGeometry[] {
+  return trip.routes.map((route) => {
+    const coords = decodePolyline(route.geometry)
+    return { route, coords, cum: cumulativeMiles(coords) }
+  })
+}
+
+function formValuesFrom(trip: Trip): TripFormValues {
+  const { request } = trip
+  return {
+    origin: request.origin,
+    destination: request.destination,
+    departure: toLocalInputValue(new Date(request.departure_at)),
+    loadWeight: String(request.load_weight_lb),
+    interval: request.sample_interval_mi
+      ? (String(request.sample_interval_mi) as TripFormValues['interval'])
+      : 'auto',
+  }
 }

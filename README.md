@@ -6,9 +6,9 @@ weather the truck will meet at each checkpoint *when it gets there*, classifies 
 risk (wind, rain, snow, adjusted for load), and recommends the safest route,
 breaking ties by travel time.
 
-> Status: Phase 3 of 7 complete — the backend is feature-complete: trip planning, corridor
-> heatmap, persistence and a documented REST API. The UI arrives in Phases 4-5.
-> See [docs/PLAN.md](docs/PLAN.md).
+> Status: Phase 4 of 7 complete — the app is usable end to end: plan a trip, compare three
+> risk-coloured routes on the map, inspect every checkpoint, share the trip by URL. The
+> 0-48 h heatmap and time slider arrive in Phase 5. See [docs/PLAN.md](docs/PLAN.md).
 
 Live-API smoke tests are excluded by default; run them with `uv run pytest -m live`
 (needs `TOMTOM_API_KEY` and network).
@@ -63,7 +63,10 @@ uv run python manage.py spectacular --validate --fail-on-warn --file /dev/null
 
 # frontend
 cd frontend
-npm run lint && npm run typecheck && npm run format:check && npm test
+npm run lint && npm run typecheck && npm run format:check && npm run test:coverage
+
+# after changing the API: regenerate docs/openapi.yaml and the frontend's types
+npm run gen:api
 ```
 
 ## Architecture in one paragraph

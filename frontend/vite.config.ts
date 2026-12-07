@@ -16,7 +16,24 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Deterministic times in formatted output, whatever machine runs the tests.
+    env: { TZ: 'UTC' },
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      // The map needs WebGL (not available in jsdom); its logic lives in lib/geo.ts,
+      // which is covered. Generated API types and the entry point have no logic.
+      exclude: [
+        'src/**/*.test.*',
+        'src/test/**',
+        'src/api/schema.d.ts',
+        'src/main.tsx',
+        'src/lib/maplibre.ts',
+        'src/features/map/TripMap.tsx',
+        'src/App.tsx',
+      ],
+    },
   },
 })
