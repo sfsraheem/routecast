@@ -38,3 +38,13 @@ export function useTrip(id: string | null) {
     retry: (count, error) => count < 2 && !('status' in error && error.status === 404),
   })
 }
+
+/** The corridor heatmap; fetched after the routes so they appear first. Immutable per trip. */
+export function useHeatmap(tripId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.heatmap(tripId ?? ''),
+    queryFn: ({ signal }) => api.getHeatmap(tripId!, signal),
+    enabled: tripId !== null,
+    staleTime: Infinity,
+  })
+}

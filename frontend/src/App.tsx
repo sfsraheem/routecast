@@ -5,6 +5,8 @@ import { ApiError } from './api/client'
 import { usePlanTrip, useTrip } from './api/queries'
 import type { Trip, TripCreate } from './api/types'
 import { RiskLegend } from './components/RiskLegend'
+import { TimeSlider } from './features/heatmap/TimeSlider'
+import { useForecastTimeline } from './features/heatmap/useForecastTimeline'
 import { EmptyState, ErrorPanel, PlanningProgress } from './features/routes/StatusPanels'
 import { TripResults } from './features/routes/TripResults'
 import { TripForm } from './features/trip-form/TripForm'
@@ -81,15 +83,55 @@ export default function App() {
         </aside>
 
         <main className="relative order-1 h-[52vh] shrink-0 md:order-2 md:h-auto md:flex-1">
-          <Suspense fallback={<div className="absolute inset-0 animate-pulse bg-slate-200" />}>
-            <TripMap trip={trip} geometries={geometries} selection={selection} />
-          </Suspense>
+          <MapPanel trip={trip} geometries={geometries} selection={selection} />
           <div className="pointer-events-none absolute top-2 left-2 max-w-[calc(100%-4rem)] rounded-lg bg-white/90 px-2.5 py-1.5 shadow-sm backdrop-blur">
             <RiskLegend />
           </div>
         </main>
       </div>
     </div>
+  )
+}
+
+/**
+ * The map plus the forecast slider. The slider's hour lives here so that moving it
+ * re-renders only the map and slider, never the sidebar's cards and tables.
+ */
+function MapPanel({
+  trip,
+  geometries,
+  selection,
+}: {
+  trip: Trip | null
+  geometries: RouteGeometry[]
+  selection: TripSelection | null
+}) {
+  const forecast = useForecastTimeline(trip, geometries)
+  return (
+    <>
+      <Suspense fallback={<div className="absolute inset-0 animate-pulse bg-slate-200" />}>
+        <TripMap
+          trip={trip}
+          geometries={geometries}
+          selection={selection}
+          heatmap={forecast.overlay}
+          trucks={forecast.trucks}
+        />
+      </Suspense>
+      {trip && forecast.timeline && (
+        <div className="absolute inset-x-2 bottom-8 md:right-auto md:bottom-9 md:left-3 md:w-[min(36rem,calc(100%-6rem))]">
+          <TimeSlider
+            tripId={trip.id}
+            startIso={forecast.startIso}
+            hours={forecast.hours}
+            timeline={forecast.timeline}
+            arrivals={forecast.arrivals}
+            status={forecast.status}
+            summary={forecast.summary}
+          />
+        </div>
+      )}
+    </>
   )
 }
 

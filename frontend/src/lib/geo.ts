@@ -145,3 +145,54 @@ export function boundsOf(coordinateLists: LngLat[][]): Bounds | null {
       ]
     : null
 }
+
+export type TruckStatus = 'waiting' | 'en-route' | 'arrived'
+
+/**
+ * Where the truck is ``seconds`` after departure, using the per-vertex travel
+ * times from the API (``elapsed_s`` is aligned with the decoded geometry).
+ */
+export function truckPosition(
+  coords: LngLat[],
+  elapsed: number[],
+  seconds: number,
+): { position: LngLat; status: TruckStatus } {
+  const last = Math.min(coords.length, elapsed.length) - 1
+  if (last < 0) throw new Error('Route has no geometry')
+  if (seconds <= 0) return { position: coords[0]!, status: seconds < 0 ? 'waiting' : 'en-route' }
+  if (seconds >= elapsed[last]!) return { position: coords[last]!, status: 'arrived' }
+  let lo = 0
+  let hi = last
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (elapsed[mid]! <= seconds) lo = mid
+    else hi = mid
+  }
+  const span = elapsed[lo + 1]! - elapsed[lo]!
+  const f = span > 0 ? (seconds - elapsed[lo]!) / span : 0
+  const [x1, y1] = coords[lo]!
+  const [x2, y2] = coords[lo + 1]!
+  return { position: [x1 + (x2 - x1) * f, y1 + (y2 - y1) * f], status: 'en-route' }
+}
+
+export interface TruckProps {
+  routeId: string
+  status: TruckStatus
+}
+
+export function truckPoints(
+  geometries: RouteGeometry[],
+  secondsAfterDeparture: number,
+): FeatureCollection<Point, TruckProps> {
+  return {
+    type: 'FeatureCollection',
+    features: geometries.map(({ route, coords }) => {
+      const { position, status } = truckPosition(coords, route.elapsed_s, secondsAfterDeparture)
+      return {
+        type: 'Feature',
+        properties: { routeId: route.id, status },
+        geometry: { type: 'Point', coordinates: position },
+      }
+    }),
+  }
+}
