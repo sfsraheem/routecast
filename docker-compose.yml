@@ -41,6 +41,16 @@ services:
     volumes:
       - ./frontend:/app # live reload of source edits
       - /app/node_modules # keep the image's Linux node_modules
+    # Compose reuses the node_modules volume across rebuilds, so reinstall
+    # whenever package-lock.json has changed since the volume was filled.
+    command:
+      - sh
+      - -c
+      - >-
+        h=$$(sha1sum package-lock.json);
+        [ "$$h" = "$$(cat node_modules/.lock-hash 2>/dev/null)" ] ||
+        { npm ci --no-audit --no-fund && echo "$$h" > node_modules/.lock-hash; };
+        exec npm run dev
     depends_on:
       - api
 
